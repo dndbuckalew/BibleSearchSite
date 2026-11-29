@@ -1,5 +1,6 @@
 "use client";
 
+import { accountApiUrl } from "../lib/accountApi";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,7 +10,7 @@ import AccountProfile, { type ProfileSettings } from "./AccountProfile";
 import WorkspaceHome from "../components/WorkspaceHome";
 
 async function accountRequest(token: string, action: string, data?: Partial<AudienceFormData> | (ProfileSettings & { finish_onboarding: boolean })) {
-  const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/accounts/${action}`, {
+  const response = await fetch(accountApiUrl(`/accounts/${action}`)!, {
     method: data ? "PUT" : "GET",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: data ? JSON.stringify(data) : undefined,

@@ -1,5 +1,6 @@
 "use client";
 
+import { accountApiUrl } from "../lib/accountApi";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -58,7 +59,7 @@ export default function BtaHelpWorkspace({ children }: { children: ReactNode }) 
   const [unanswered, setUnanswered] = useState(false);
   const [gapState, setGapState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const pendingAnswer = useRef<AbortController | null>(null);
-  const api = process.env.NEXT_PUBLIC_API_BASE_URL;
+  const topicsUrl = accountApiUrl("/help/topics");
   const questionInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -66,14 +67,14 @@ export default function BtaHelpWorkspace({ children }: { children: ReactNode }) 
   }, [isOpen, howToOpen]);
 
   useEffect(() => {
-    if (!isOpen || !api) return;
+    if (!isOpen || !topicsUrl) return;
     const request = new AbortController();
-    fetch(`${api}/help/topics`, { signal: request.signal })
+    fetch(topicsUrl, { signal: request.signal })
       .then((response) => response.ok ? response.json() : {})
       .then(setTopics)
       .catch(() => {});
     return () => request.abort();
-  }, [api, isOpen]);
+  }, [topicsUrl, isOpen]);
 
   async function askHowTo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -86,8 +87,8 @@ export default function BtaHelpWorkspace({ children }: { children: ReactNode }) 
     setUnanswered(false);
     setGapState("idle");
     try {
-      if (!api) throw new Error();
-      const response = await fetch(`${api}/help/how-to`, {
+      if (!topicsUrl) throw new Error();
+      const response = await fetch(accountApiUrl("/help/how-to")!, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question }), signal: request.signal,
       });
@@ -114,7 +115,7 @@ export default function BtaHelpWorkspace({ children }: { children: ReactNode }) 
     if (!area || gapState === "sending" || gapState === "sent") return;
     setGapState("sending");
     try {
-      const response = await fetch(`${api}/help/gaps`, {
+      const response = await fetch(accountApiUrl("/help/gaps")!, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ area }),
       });

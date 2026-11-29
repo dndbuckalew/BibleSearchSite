@@ -46,6 +46,23 @@ def mount_stage_account_fixture(app: FastAPI) -> None:
     gateway_token = os.environ["BTA_STAGE_ACCOUNT_GATEWAY_TOKEN"].encode()
     if len(gateway_token) < 32:
         raise ValueError("Stage account gateway token is missing or too short.")
+    @app.middleware("http")
+    async def restore_account_session(request: Request, call_next):
+        if request.url.path in STAGE_ACCOUNT_ROUTES:
+            headers = request.headers.getlist("x-bta-stage-account-gateway")
+            session_tokens = request.headers.getlist("x-bta-stage-account-session")
+            request.scope["headers"] = [
+                (name, value) for name, value in request.scope["headers"]
+                if name.lower() != b"authorization"
+            ]
+            if (
+                len(headers) == 1
+                and compare_digest(headers[0].encode(), gateway_token)
+                and len(session_tokens) == 1
+            ):
+                request.scope["headers"].append((b"authorization", session_tokens[0].encode()))
+        return await call_next(request)
+
     scratch = Path("/tmp/bta-stage-accounts")
     scratch.mkdir(mode=0o700, exist_ok=True)
     if scratch.is_symlink():

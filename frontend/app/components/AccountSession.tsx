@@ -1,5 +1,6 @@
 "use client";
 
+import { accountApiUrl } from "../lib/accountApi";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
@@ -30,7 +31,7 @@ function SubscriberInactivity({ token, onExpire }: { token: string; onExpire: ()
       if (event.type !== "bta-stay-signed-in" && now - lastRequest < 30_000) return;
       lastRequest = now;
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/accounts/subscriber-activity`, {
+        const response = await fetch(accountApiUrl(`/accounts/subscriber-activity`)!, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -107,7 +108,7 @@ export function AccountHeaderAction() {
     setBusy(true);
     setError(false);
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/accounts/logout`, {
+      const response = await fetch(accountApiUrl(`/accounts/logout`)!, {
         method: "POST",
         headers: { Authorization: `Bearer ${session.token}` },
       });

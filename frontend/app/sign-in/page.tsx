@@ -1,5 +1,6 @@
 "use client";
 
+import { accountApiUrl } from "../lib/accountApi";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { accountsEnabled, useAccountSession } from "../components/AccountSession";
@@ -14,9 +15,9 @@ const storeLabels: Record<string, string> = {
 const showDemoProfile = process.env.NEXT_PUBLIC_BTA_LOCAL_PROFILE_PREVIEW === "1";
 
 async function submitAccountAction(action: string, body: Record<string, string>) {
-  const base = process.env.NEXT_PUBLIC_API_BASE_URL;
-  if (!base) throw new Error("Account service unavailable");
-  const response = await fetch(`${base}/accounts/${action}`, {
+  const url = accountApiUrl(`/accounts/${action}`);
+  if (!url) throw new Error("Account service unavailable");
+  const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -36,7 +37,7 @@ export default function SignInPage() {
   const [previewCode, setPreviewCode] = useState("");
 
   async function finishSignIn(token: string) {
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/accounts/me`, {
+    const response = await fetch(accountApiUrl(`/accounts/me`)!, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!response.ok) throw new Error("Couldn't load account.");
@@ -94,7 +95,7 @@ export default function SignInPage() {
     event.preventDefault();
     const password = String(new FormData(event.currentTarget).get("password") ?? "");
     void run(async () => {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/accounts/login`, {
+      const response = await fetch(accountApiUrl(`/accounts/login`)!, {
         method: "POST",
         body: new URLSearchParams({ username: email, password }),
       });
@@ -107,7 +108,7 @@ export default function SignInPage() {
   function openDemoProfile() {
     void run(async () => {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_BASE_URL}/accounts/local-demo-session`, { method: "POST" },
+        accountApiUrl(`/accounts/local-demo-session`)!, { method: "POST" },
       );
       if (!response.ok) throw new Error();
       const token = (await response.json()).access_token as string;
@@ -117,7 +118,7 @@ export default function SignInPage() {
 
   function requestPreviewCode() {
     void run(async () => {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/accounts/local-subscriber-code`, {
+      const response = await fetch(accountApiUrl(`/accounts/local-subscriber-code`)!, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
@@ -135,7 +136,7 @@ export default function SignInPage() {
     event.preventDefault();
     const code = new FormData(event.currentTarget).get("code");
     void run(async () => {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/accounts/local-subscriber-verify`, {
+      const response = await fetch(accountApiUrl(`/accounts/local-subscriber-verify`)!, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, code }),
