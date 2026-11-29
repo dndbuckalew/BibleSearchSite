@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { accountsEnabled } from "./AccountSession";
 import ExpandableSection from "./ExpandableSection";
 import ListeningControls, { listeningStatus } from "./ListeningControls";
 import { useResultsReader } from "../lib/useResultsReader";
@@ -90,6 +92,15 @@ export default function IncrementalReader({
         {status === "pending" && <button className="bta-button" onClick={onStop}>Stop waiting</button>}
         <button className="bta-button" onClick={() => stopAnd(onEdit)}>Back to Home</button>
       </div>
+      {accountsEnabled && (
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 rounded bg-white px-2 py-1">
+          <button type="button" className="bta-button" disabled aria-describedby="save-results-help">Save results</button>
+          <p id="save-results-help" className="text-sm text-neutral-700">
+            Saving requires a saved profile, storage settings, and a connected AI of your own. Downloads are unavailable in this preview.
+            {" "}<Link href="/stay-connected" className="text-blue-700 underline">Review account settings</Link>
+          </p>
+        </div>
+      )}
       <p role="status" aria-live="polite">{result.announcement}</p>
       {(result.code === "source_unavailable" || result.code === "edition_unverified") && onRetry &&
         <button className="bta-button" onClick={onRetry}>Retry</button>}

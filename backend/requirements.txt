@@ -5,3 +5,5 @@ openai>=1.0.0
 pydantic
 python-dotenv
 psycopg[binary]
+fastapi-users[sqlalchemy]==15.0.5
+aiosqlite==0.22.1

@@ -68,12 +68,12 @@ function NavigationDisclosure() {
         </svg>
         <span className="sr-only">{isOpen ? "Close menu" : "Open menu"}</span>
       </button>
-      <div id={panelId} hidden={!isOpen} className="col-span-2 min-w-0">
+      <div id={panelId} hidden={!isOpen} className="col-span-full min-w-0">
         <ul className="mt-2 border-t border-gray-200 py-2">
           {primaryNavigation.filter((item) => item.display !== false).map((item) => (
             <li key={item.href}>
               <Link href={item.href} className={controlClassName} onClick={closeNavigation}>
-                {item.label}
+                {process.env.NEXT_PUBLIC_BTA_LOCAL_ACCOUNT_TESTS === "1" && item.href === "/stay-connected" ? "Your BTA Account" : item.label}
               </Link>
             </li>
           ))}

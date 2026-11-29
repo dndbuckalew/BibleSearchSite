@@ -80,6 +80,11 @@ app.include_router(
 
 app.include_router(audience_router)
 
+if os.getenv("BTA_LOCAL_ACCOUNT_TESTS") == "1":
+    from backend.account_local_runtime import mount_local_account_fixture
+
+    mount_local_account_fixture(app)
+
 # ------------------------------------------------------------------
 # Health check
 # ------------------------------------------------------------------
