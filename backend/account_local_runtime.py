@@ -1,4 +1,4 @@
-"""Opt-in loopback account fixture for validating BTA's actual ASGI app."""
+"""Synthetic account fixtures for local and protected Stage validation."""
 
 import os
 from contextlib import asynccontextmanager
@@ -20,16 +20,73 @@ from backend.bta_help import build_help_router
 from backend.account_routes import AccountSessionStrategy, LOCAL_SUBSCRIBER_EMAIL, SESSION_LIFETIME_SECONDS, StayConnectedProfile, build_account_router, token_digest
 
 
+STAGE_ACCOUNT_ORIGIN = "https://bta-stage.vercel.app"
+STAGE_ACCOUNT_ROUTES = {
+    "/accounts/local-demo-session": {"POST"},
+    "/accounts/local-subscriber-code": {"POST"},
+    "/accounts/local-subscriber-verify": {"POST"},
+    "/accounts/me": {"GET"},
+    "/accounts/settings": {"GET", "PUT"},
+    "/accounts/stay-connected": {"GET", "PUT"},
+    "/accounts/logout": {"POST"},
+    "/accounts/subscriber-activity": {"POST"},
+    "/help/topics": {"GET"},
+    "/help/how-to": {"POST"},
+    "/help/gaps": {"POST"},
+}
+
+
+def mount_stage_account_fixture(app: FastAPI) -> None:
+    if (
+        os.environ.get("FLY_APP_NAME") != "bta-stage"
+        or os.environ.get("BTA_STAGE_FIXTURE_ENABLED") != "1"
+        or os.environ.get("BTA_STAGE_PROVIDER_ENABLED") != "0"
+    ):
+        raise ValueError("Stage account fixture requires the provider-free bta-stage runtime.")
+    gateway_token = os.environ["BTA_STAGE_ACCOUNT_GATEWAY_TOKEN"].encode()
+    if len(gateway_token) < 32:
+        raise ValueError("Stage account gateway token is missing or too short.")
+    scratch = Path("/tmp/bta-stage-accounts")
+    scratch.mkdir(mode=0o700, exist_ok=True)
+    if scratch.is_symlink():
+        raise ValueError("Stage account fixture requires a dedicated local SQLite directory.")
+    _mount_account_fixture(
+        app,
+        database=scratch / "synthetic.sqlite",
+        preview_enabled=True,
+        origin=STAGE_ACCOUNT_ORIGIN,
+        env_prefix="BTA_STAGE_ACCOUNT",
+        gateway_token=gateway_token,
+    )
+
+
 def mount_local_account_fixture(app: FastAPI) -> None:
     worktree = Path(__file__).resolve().parent.parent
     database = Path(os.environ["BTA_LOCAL_ACCOUNT_DB"]).resolve()
     scratch = (worktree / ".git-local-tmp").resolve()
     if scratch != worktree / ".git-local-tmp" or not database.is_relative_to(scratch):
         raise ValueError("Local account database must be in the worktree scratch directory.")
+    _mount_account_fixture(
+        app,
+        database=database,
+        preview_enabled=os.getenv("BTA_LOCAL_PROFILE_PREVIEW") == "1",
+        origin="http://127.0.0.1:18762",
+        env_prefix="BTA_LOCAL_ACCOUNT",
+    )
 
-    store = os.environ["BTA_LOCAL_ACCOUNT_STORE"]
+
+def _mount_account_fixture(
+    app: FastAPI,
+    *,
+    database: Path,
+    preview_enabled: bool,
+    origin: str,
+    env_prefix: str,
+    gateway_token: bytes | None = None,
+) -> None:
+    store = os.environ[f"{env_prefix}_STORE"]
     if store not in {"apple", "google", "microsoft"}:
-        raise ValueError("Unsupported local signup store.")
+        raise ValueError("Unsupported fixture signup store.")
 
     engine = create_async_engine(URL.create("sqlite+aiosqlite", database=str(database)))
 
@@ -40,7 +97,6 @@ def mount_local_account_fixture(app: FastAPI) -> None:
         cursor.close()
 
     sessions = async_sessionmaker(engine, expire_on_commit=False)
-    preview_enabled = os.getenv("BTA_LOCAL_PROFILE_PREVIEW") == "1"
     preview_email = "profile-demo@example.com"
     subscriber_preview_email = LOCAL_SUBSCRIBER_EMAIL
 
@@ -72,7 +128,17 @@ def mount_local_account_fixture(app: FastAPI) -> None:
 
     app.router.lifespan_context = lifespan
 
-    async def require_loopback(request: Request) -> None:
+    async def require_fixture_access(request: Request) -> None:
+        if gateway_token is not None:
+            headers = request.headers.getlist("x-bta-stage-account-gateway")
+            if (
+                len(headers) != 1
+                or not compare_digest(headers[0].encode(), gateway_token)
+                or request.method not in STAGE_ACCOUNT_ROUTES.get(request.url.path, ())
+                or request.url.query
+            ):
+                raise HTTPException(404)
+            return
         if not request.client or request.client.host not in {"127.0.0.1", "::1"}:
             raise HTTPException(404)
         if preview_enabled and request.url.path in {
@@ -82,7 +148,7 @@ def mount_local_account_fixture(app: FastAPI) -> None:
             raise HTTPException(404)
 
     if preview_enabled:
-        secret = os.environ["BTA_LOCAL_ACCOUNT_VERIFICATION_SECRET"].encode()
+        secret = os.environ[f"{env_prefix}_VERIFICATION_SECRET"].encode()
 
         class CodeRequest(BaseModel):
             email: str = Field(max_length=254)
@@ -91,7 +157,7 @@ def mount_local_account_fixture(app: FastAPI) -> None:
             code: str = Field(pattern=r"^[0-9]{6}$")
 
         def require_preview_origin(request: Request) -> None:
-            if request.headers.get("origin") != "http://127.0.0.1:18762":
+            if request.headers.get("origin") != origin:
                 raise HTTPException(404)
 
         def sign_code(code: str) -> str:
@@ -114,11 +180,11 @@ def mount_local_account_fixture(app: FastAPI) -> None:
                     await session.commit()
                 return {"access_token": token}
 
-        @app.post("/accounts/local-demo-session", dependencies=[Depends(require_loopback), Depends(require_preview_origin)])
+        @app.post("/accounts/local-demo-session", dependencies=[Depends(require_fixture_access), Depends(require_preview_origin)])
         async def local_demo_session() -> dict[str, str]:
             return await issue_fixture_session(preview_email)
 
-        @app.post("/accounts/local-subscriber-code", dependencies=[Depends(require_loopback), Depends(require_preview_origin)])
+        @app.post("/accounts/local-subscriber-code", dependencies=[Depends(require_fixture_access), Depends(require_preview_origin)])
         async def request_subscriber_code(body: CodeRequest) -> dict[str, str]:
             if body.email.strip().lower() != subscriber_preview_email:
                 raise HTTPException(400, "Use the synthetic preview email.")
@@ -139,7 +205,7 @@ def mount_local_account_fixture(app: FastAPI) -> None:
                 raise HTTPException(429, "Wait 15 seconds before asking for another code.")
             return {"preview_code": code}
 
-        @app.post("/accounts/local-subscriber-verify", dependencies=[Depends(require_loopback), Depends(require_preview_origin)])
+        @app.post("/accounts/local-subscriber-verify", dependencies=[Depends(require_fixture_access), Depends(require_preview_origin)])
         async def verify_subscriber_code(body: CodeVerification) -> dict[str, str]:
             if body.email.strip().lower() != subscriber_preview_email:
                 raise HTTPException(400, "Invalid or expired code.")
@@ -166,7 +232,7 @@ def mount_local_account_fixture(app: FastAPI) -> None:
                 raise HTTPException(400, "Invalid or expired code.")
             return await issue_fixture_session(subscriber_preview_email)
 
-    app.include_router(build_help_router(sessions), dependencies=[Depends(require_loopback)])
+    app.include_router(build_help_router(sessions), dependencies=[Depends(require_fixture_access)])
 
     async def resolve_store(_request: Request) -> str:
         return store
@@ -197,11 +263,11 @@ def mount_local_account_fixture(app: FastAPI) -> None:
 
     app.include_router(build_account_router(
         sessions,
-        verification_secret=os.environ["BTA_LOCAL_ACCOUNT_VERIFICATION_SECRET"],
-        recovery_secret=os.environ["BTA_LOCAL_ACCOUNT_RECOVERY_SECRET"],
+        verification_secret=os.environ[f"{env_prefix}_VERIFICATION_SECRET"],
+        recovery_secret=os.environ[f"{env_prefix}_RECOVERY_SECRET"],
         send_recovery=send_recovery,
         resolve_signup_store=resolve_store,
         send_verification=send_verification,
         read_profile=read_profile,
         save_profile=save_profile,
-    ), dependencies=[Depends(require_loopback)])
+    ), dependencies=[Depends(require_fixture_access)])

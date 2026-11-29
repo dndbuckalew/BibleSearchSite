@@ -84,6 +84,10 @@ if os.getenv("BTA_LOCAL_ACCOUNT_TESTS") == "1":
     from backend.account_local_runtime import mount_local_account_fixture
 
     mount_local_account_fixture(app)
+elif os.getenv("BTA_STAGE_ACCOUNT_PREVIEW") == "1":
+    from backend.account_local_runtime import mount_stage_account_fixture
+
+    mount_stage_account_fixture(app)
 
 # ------------------------------------------------------------------
 # Health check
