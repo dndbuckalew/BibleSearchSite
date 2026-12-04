@@ -17,7 +17,7 @@ def create_app():
     from backend.api import query, results
     from stage_fixture import app as offline_fixture
 
-    app = FastAPI(lifespan=offline_fixture.router.lifespan_context)
+    app = FastAPI(lifespan=offline_fixture.router.lifespan_context, telemetry={"logs": False})
     mount_configured_web_accounts(app)
     mount_stage_web_gateway(app)
     scripture_routes = [route for router in (query.router, results.router) for route in router.routes]
