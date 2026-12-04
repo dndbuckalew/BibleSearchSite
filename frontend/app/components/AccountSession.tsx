@@ -4,11 +4,16 @@ import { accountApiUrl } from "../lib/accountApi";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
-export const accountsEnabled = process.env.NEXT_PUBLIC_BTA_LOCAL_ACCOUNT_TESTS === "1";
+export const publicWebAccounts = process.env.NEXT_PUBLIC_BTA_PUBLIC_WEB_ACCOUNTS === "1";
+export const accountsEnabled = publicWebAccounts || process.env.NEXT_PUBLIC_BTA_LOCAL_ACCOUNT_TESTS === "1";
+
+export const readerSessionRequired = publicWebAccounts || process.env.NEXT_PUBLIC_BTA_REQUIRE_READER_SESSION === "1";
 
 export type BtaSession = { token: string; accountId: string; email: string; signupStore: string };
 
 const SessionContext = createContext<{
+  draftQuestion: string;
+  setDraftQuestion: (question: string) => void;
   session: BtaSession | null;
   setSession: (session: BtaSession | null) => void;
 } | null>(null);
@@ -81,10 +86,11 @@ function SubscriberInactivity({ token, onExpire }: { token: string; onExpire: ()
 
 export function AccountSessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<BtaSession | null>(null);
+  const [draftQuestion, setDraftQuestion] = useState("");
   const expire = useCallback(() => setSession(null), []);
   return (
-    <SessionContext.Provider value={{ session, setSession }}>
-      {session?.email === "subscriber-preview@example.com" && (
+    <SessionContext.Provider value={{ session, setSession, draftQuestion, setDraftQuestion }}>
+      {session && (session.email === "subscriber-preview@example.com" || session.signupStore === "Web") && (
         <SubscriberInactivity key={session.token} token={session.token} onExpire={expire} />
       )}
       {children}
@@ -129,7 +135,15 @@ export function AccountHeaderAction() {
         <button className={actionClass} type="button" disabled={busy} onClick={() => void signOut()}>
           Sign out
         </button>
-      ) : <Link className={actionClass} href="/sign-in">Sign in</Link>}
+      ) : (
+        <details className="relative">
+          <summary className={actionClass + " cursor-pointer"}>Sign in</summary>
+          <div className="absolute right-0 z-50 grid min-w-32 rounded border bg-white p-2 shadow">
+            <Link className={actionClass} href="/sign-in">Sign in</Link>
+            <Link className={actionClass} href="/sign-in?mode=signup">Sign up</Link>
+          </div>
+        </details>
+      )}
       {error && <p role="alert" className="text-sm text-red-800">Sign-out failed. Try again.</p>}
     </div>
   );

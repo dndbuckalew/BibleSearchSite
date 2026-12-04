@@ -22,7 +22,8 @@ async def deliver_verified_signups(
         pending_ids = (
             await session.scalars(
                 select(VerifiedSignupJob.account_id)
-                .where(VerifiedSignupJob.delivered_at.is_(None))
+                .join(Account, Account.id == VerifiedSignupJob.account_id)
+                .where(VerifiedSignupJob.delivered_at.is_(None), Account.signup_store.in_(tuple(signup_store_values)))
                 .order_by(VerifiedSignupJob.last_attempt_at, VerifiedSignupJob.account_id)
                 .limit(50)
             )

@@ -24,7 +24,7 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const accountsEnabled = process.env.NEXT_PUBLIC_BTA_LOCAL_ACCOUNT_TESTS === "1";
+  const accountsEnabled = process.env.NEXT_PUBLIC_BTA_PUBLIC_WEB_ACCOUNTS === "1" || process.env.NEXT_PUBLIC_BTA_LOCAL_ACCOUNT_TESTS === "1";
 
   return (
     <html lang="en">

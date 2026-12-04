@@ -1,3 +1,6 @@
+import { pipeline } from "node:stream/promises";
+import { Readable } from "node:stream";
+
 const origin = "https://bta-stage.vercel.app";
 const upstream = "https://bta-stage.fly.dev";
 const methods = new Map([
@@ -14,6 +17,17 @@ const methods = new Map([
   ["/help/gaps", ["POST"]],
 ]);
 
+const liveMethods = new Map([...methods].filter(([path]) =>
+  !path.startsWith("/accounts/local-") && !path.startsWith("/help/")
+));
+for (const [path, method] of [
+  ["/accounts/web/request-code", "POST"],
+  ["/accounts/web/verify-code", "POST"],
+  ["/api/query", "POST"],
+  ["/api/results/stream", "POST"],
+  ["/api/scripture/options", "GET"],
+]) liveMethods.set(path, [method]);
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (process.env.BTA_STAGE_ACCOUNT_PROXY_ENABLED !== "1" ||
@@ -21,7 +35,8 @@ export default async function handler(req, res) {
       req.headers.host !== "bta-stage.vercel.app") return res.status(404).end();
 
   const path = req.query.path;
-  if (typeof path !== "string" || !methods.get(path)?.includes(req.method) ||
+  const allowed = process.env.BTA_STAGE_WEB_PROXY_ENABLED === "1" ? liveMethods : methods;
+  if (typeof path !== "string" || !allowed.get(path)?.includes(req.method) ||
       Object.keys(req.query).length !== 1) return res.status(404).end();
   if (req.method !== "GET" && req.headers.origin !== origin) return res.status(403).end();
 
@@ -53,14 +68,21 @@ export default async function handler(req, res) {
       headers,
       body,
       redirect: "error",
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(path === "/api/results/stream" ? 75000 : 15000),
     });
+    if (path === "/api/results/stream" && response.ok && response.body) {
+      res.status(response.status);
+      res.setHeader("Content-Type", response.headers.get("content-type") ?? "application/x-ndjson");
+      await pipeline(Readable.fromWeb(response.body), res);
+      return;
+    }
     const result = await response.text();
     if (response.headers.get("content-type")?.includes("application/json")) {
       res.setHeader("Content-Type", "application/json");
     }
     return res.status(response.status).send(result);
   } catch {
+    if (res.headersSent) return res.destroy();
     return res.status(502).end();
   }
 }

@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
+import Link from "next/link";
+import { readerSessionRequired, useAccountSession } from "./components/AccountSession";
 import { resultEvents, runReflection, scriptureOptions } from './lib/btaApi';
 import type { Execution, ScriptureOption } from './lib/btaApi';
 import IncrementalReader, { sectionNames } from './components/IncrementalReader';
@@ -25,7 +27,10 @@ export default function WhyPage() {
     setQueryCount(count);
   }
 }, []);
-  const [question, setQuestion] = useState('');
+  const { session, draftQuestion, setDraftQuestion } = useAccountSession();
+  const [needsAccount, setNeedsAccount] = useState(false);
+  const [question, setQuestion] = useState(draftQuestion);
+  useEffect(() => { if (draftQuestion) setDraftQuestion(""); }, [draftQuestion, setDraftQuestion]);
   const speech = useQuestionSpeech((text) => {
     setQuestion((previous) => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + text);
   });
@@ -125,7 +130,7 @@ export default function WhyPage() {
           return;
         }
         const decision: DecisionResponse = await runReflection({
-          question: prepared.lookup, scripture_option: parent ? undefined : selection,
+          question: prepared.lookup, sessionToken: session?.token, scripture_option: parent ? undefined : selection,
           parent_execution: parent, want_commentary: true, signal,
         });
         if (!current()) return;
@@ -139,7 +144,7 @@ export default function WhyPage() {
       }
       execution.current = accepted;
       publish({});
-      for await (const event of resultEvents(accepted, signal)) {
+      for await (const event of resultEvents(accepted, signal, session?.token)) {
         if (!current()) return;
         if (event.event === 'section') {
           if (!sectionNames.includes(event.section) || view.ready.includes(event.section) || view.failed.includes(event.section)) continue;
@@ -187,6 +192,11 @@ export default function WhyPage() {
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (readerSessionRequired && !session) {
+      setNeedsAccount(true);
+      return;
+    }
+    setNeedsAccount(false);
     void start(question);
   };
 
@@ -230,6 +240,13 @@ export default function WhyPage() {
       </h2>
 
 <form onSubmit={handleSubmit} className="space-y-4 w-full">
+  {needsAccount && (
+    <div className="space-y-2 rounded bg-blue-50 p-3">
+      <p role="status">A BTA account is required to explore Scripture. Sign in or create a free BTA account to continue.</p>
+      <Link className="bta-button" href="/sign-in?return=search" onClick={() => setDraftQuestion(question)}>Sign in</Link>
+      <Link className="bta-button" href="/sign-in?mode=signup&return=search" onClick={() => setDraftQuestion(question)}>Sign up</Link>
+    </div>
+  )}
   
         <div className="relative">
         <textarea

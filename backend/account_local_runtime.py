@@ -20,6 +20,7 @@ from backend.bta_help import build_help_router
 from backend.account_routes import AccountSessionStrategy, LOCAL_SUBSCRIBER_EMAIL, SESSION_LIFETIME_SECONDS, StayConnectedProfile, build_account_router, token_digest
 
 
+MAX_CODE_ATTEMPTS = 3
 STAGE_ACCOUNT_ORIGIN = "https://bta-stage.vercel.app"
 STAGE_ACCOUNT_ROUTES = {
     "/accounts/local-demo-session": {"POST"},
@@ -34,6 +35,47 @@ STAGE_ACCOUNT_ROUTES = {
     "/help/how-to": {"POST"},
     "/help/gaps": {"POST"},
 }
+
+
+STAGE_WEB_ROUTES = {
+    path: methods for path, methods in STAGE_ACCOUNT_ROUTES.items()
+    if not path.startswith(("/accounts/local-", "/help/"))
+}
+STAGE_WEB_ROUTES.update({
+    "/accounts/web/request-code": {"POST"},
+    "/accounts/web/verify-code": {"POST"},
+    "/api/query": {"POST"},
+    "/api/results/stream": {"POST"},
+    "/api/scripture/options": {"GET"},
+})
+
+
+def mount_stage_web_gateway(app: FastAPI) -> None:
+    from starlette.responses import Response
+
+    gateway_token = os.environ["BTA_STAGE_ACCOUNT_GATEWAY_TOKEN"].encode()
+    if len(gateway_token) < 32:
+        raise ValueError("Stage account gateway token is missing or too short.")
+
+    @app.middleware("http")
+    async def accept_stage_reader_session(request: Request, call_next):
+        path = request.url.path
+        if path not in STAGE_WEB_ROUTES:
+            return await call_next(request)
+        gateway = request.headers.getlist("x-bta-stage-account-gateway")
+        if (
+            len(gateway) != 1 or not compare_digest(gateway[0].encode(), gateway_token)
+            or request.method not in STAGE_WEB_ROUTES[path] or request.url.query
+        ):
+            return Response(status_code=404)
+        sessions = request.headers.getlist("x-bta-stage-account-session")
+        request.scope["headers"] = [
+            (name, value) for name, value in request.scope["headers"]
+            if name.lower() != b"authorization"
+        ]
+        if len(sessions) == 1:
+            request.scope["headers"].append((b"authorization", sessions[0].encode()))
+        return await call_next(request)
 
 
 def mount_stage_account_fixture(app: FastAPI) -> None:
@@ -226,27 +268,39 @@ def _mount_account_fixture(
         async def verify_subscriber_code(body: CodeVerification) -> dict[str, str]:
             if body.email.strip().lower() != subscriber_preview_email:
                 raise HTTPException(400, "Invalid or expired code.")
-            now = datetime.now(UTC).replace(tzinfo=None)
+            cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=10)
             async with sessions() as session:
                 challenge = (await session.execute(
                     update(LocalSubscriberCode)
                     .where(
                         LocalSubscriberCode.email == subscriber_preview_email,
-                        LocalSubscriberCode.issued_at > now - timedelta(minutes=10),
-                        LocalSubscriberCode.attempts < 5,
+                        LocalSubscriberCode.issued_at > cutoff,
+                        LocalSubscriberCode.code_digest != "",
+                        LocalSubscriberCode.attempts < MAX_CODE_ATTEMPTS,
                     )
                     .values(attempts=LocalSubscriberCode.attempts + 1)
-                    .returning(LocalSubscriberCode.code_digest)
-                )).scalar_one_or_none()
-                accepted = challenge is not None and compare_digest(challenge, sign_code(body.code))
+                    .returning(LocalSubscriberCode.code_digest, LocalSubscriberCode.attempts)
+                )).one_or_none()
+                if challenge is None:
+                    existing = await session.get(LocalSubscriberCode, subscriber_preview_email)
+                    if existing is None or not existing.code_digest:
+                        raise HTTPException(409, "This code is no longer valid. Request a new code.")
+                    if existing.issued_at <= cutoff:
+                        raise HTTPException(410, "This code has expired. Request a new code.")
+                    raise HTTPException(429, "Too many attempts. Request a new code.")
+
+                accepted = compare_digest(challenge.code_digest, sign_code(body.code))
                 if accepted:
                     await session.execute(
                         update(LocalSubscriberCode).where(LocalSubscriberCode.email == subscriber_preview_email)
-                        .values(attempts=5)
+                        .values(code_digest="")
                     )
                 await session.commit()
+
             if not accepted:
-                raise HTTPException(400, "Invalid or expired code.")
+                if challenge.attempts == MAX_CODE_ATTEMPTS:
+                    raise HTTPException(429, "Too many attempts. Request a new code.")
+                raise HTTPException(400, "That code did not match. Check the six digits and try again.")
             return await issue_fixture_session(subscriber_preview_email)
 
     app.include_router(build_help_router(sessions), dependencies=[Depends(require_fixture_access)])
@@ -285,6 +339,7 @@ def _mount_account_fixture(
         send_recovery=send_recovery,
         resolve_signup_store=resolve_store,
         send_verification=send_verification,
+        expose_session_dependency=lambda dependency: setattr(app.state, "require_reader_session", dependency),
         read_profile=read_profile,
         save_profile=save_profile,
     ), dependencies=[Depends(require_fixture_access)])

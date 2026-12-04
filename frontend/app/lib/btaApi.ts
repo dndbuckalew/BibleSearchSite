@@ -1,5 +1,8 @@
+import { accountApiUrl } from "./accountApi";
+
 export type ReflectionRequest = {
   question: string;
+  sessionToken?: string;
   persona?: string;
   translation?: string;
   want_commentary?: boolean;
@@ -33,6 +36,9 @@ const API_BASE = API_BASE_RAW.replace(/\/$/, "");
 /**
  * Run a reflection query against the backend
  */
+const readerUrl = (path: string) =>
+  process.env.NEXT_PUBLIC_BTA_STAGE_WEB_PROXY === "1" ? accountApiUrl(path)! : API_BASE + path;
+
 export async function runReflection(request: ReflectionRequest) {
     // ✅ Query Counter (Phase 11 - Usage Tracking)
     const currentCount = Number(localStorage.getItem("bta_query_count") || "0");
@@ -41,11 +47,12 @@ export async function runReflection(request: ReflectionRequest) {
 
     console.log("BTA Query Count:", newCount);
 
-  const res = await fetch(`${API_BASE}/api/query`, {
+  const res = await fetch(readerUrl("/api/query"), {
     method: "POST",
     signal: request.signal,
     headers: {
       "Content-Type": "application/json",
+      ...(request.sessionToken ? { Authorization: `Bearer ${request.sessionToken}` } : {}),
     },
     body: JSON.stringify({
       question: request.question,
@@ -89,14 +96,14 @@ export type StreamEvent =
   | { event: "failure"; section: SectionName; code: string };
 
 export async function scriptureOptions(signal: AbortSignal): Promise<{default: string; options: ScriptureOption[]}> {
-  const response = await fetch(API_BASE + "/api/scripture/options", { signal });
+  const response = await fetch(readerUrl("/api/scripture/options"), { signal });
   if (!response.ok) throw new Error("Translation options unavailable.");
   return response.json();
 }
 
-export async function* resultEvents(execution: Execution, signal: AbortSignal): AsyncGenerator<StreamEvent> {
-  const response = await fetch(API_BASE + "/api/results/stream", {
-    method: "POST", signal, headers: { "Content-Type": "application/json" },
+export async function* resultEvents(execution: Execution, signal: AbortSignal, sessionToken?: string): AsyncGenerator<StreamEvent> {
+  const response = await fetch(readerUrl("/api/results/stream"), {
+    method: "POST", signal, headers: { "Content-Type": "application/json", ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}) },
     body: JSON.stringify({ execution_payload: execution }),
   });
   if (!response.ok || !response.body) throw new Error("Results stream unavailable.");

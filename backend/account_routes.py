@@ -42,7 +42,7 @@ class AccountSessionStrategy(DatabaseStrategy[Account, UUID, AccountSession]):
             return None
         hashed_token = token_digest(token)
         user = await super().read_token(hashed_token, user_manager)
-        if user is not None and user.email == LOCAL_SUBSCRIBER_EMAIL:
+        if user is not None and (user.email == LOCAL_SUBSCRIBER_EMAIL or user.signup_store == "web"):
             activity = await self.database.session.get(SubscriberSessionActivity, hashed_token)
             if activity is None or activity.last_activity <= datetime.now(UTC).replace(tzinfo=None) - SUBSCRIBER_IDLE_LIMIT:
                 return None
@@ -107,6 +107,8 @@ def build_account_router(
     send_recovery: Callable[[str, str], Awaitable[None]],
     resolve_signup_store: Callable[[Request], Awaitable[str]],
     send_verification: Callable[[str, str], Awaitable[None]],
+    password_routes: bool = True,
+    expose_session_dependency: Callable[[Callable], None] | None = None,
     read_profile: Callable[[Account], Awaitable[StayConnectedProfile]] | None = None,
     save_profile: Callable[[Account, StayConnectedProfile], Awaitable[None]] | None = None,
 ) -> APIRouter:
@@ -161,11 +163,17 @@ def build_account_router(
     )
     users = FastAPIUsers[Account, UUID](get_user_manager, [auth])
     current_account = users.current_user(active=True, verified=True)
+    if expose_session_dependency is not None:
+        expose_session_dependency(current_account)
     router = APIRouter(prefix="/accounts")
-    router.include_router(users.get_register_router(AccountRead, AccountCreate))
-    router.include_router(users.get_verify_router(AccountRead))
-    router.include_router(users.get_auth_router(auth, requires_verification=True))
-    router.include_router(users.get_reset_password_router())
+    auth_router = users.get_auth_router(auth, requires_verification=True)
+    if password_routes:
+        router.include_router(users.get_register_router(AccountRead, AccountCreate))
+        router.include_router(users.get_verify_router(AccountRead))
+        router.include_router(users.get_reset_password_router())
+    else:
+        auth_router.routes[:] = [route for route in auth_router.routes if getattr(route, "path", "") == "/logout"]
+    router.include_router(auth_router)
 
     @router.post("/subscriber-activity")
     async def refresh_subscriber_activity(
@@ -173,7 +181,7 @@ def build_account_router(
         user: Account = Depends(current_account),
         session: AsyncSession = Depends(get_session),
     ):
-        if user.email != LOCAL_SUBSCRIBER_EMAIL:
+        if user.email != LOCAL_SUBSCRIBER_EMAIL and user.signup_store != "web":
             raise HTTPException(404)
         now = datetime.now(UTC).replace(tzinfo=None)
         token = token_digest(request.headers["authorization"].split(None, 1)[1])

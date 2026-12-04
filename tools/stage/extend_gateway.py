@@ -13,14 +13,16 @@ def extend_gateway(source: str) -> str:
     return (
         source.replace(
             original_path,
-            '''        from backend.account_local_runtime import STAGE_ACCOUNT_ROUTES
+            '''        import os
+        from backend.account_local_runtime import STAGE_ACCOUNT_ROUTES, STAGE_WEB_ROUTES
 
-        account_route = path in STAGE_ACCOUNT_ROUTES
+        account_routes = STAGE_WEB_ROUTES if os.getenv("BTA_PUBLIC_WEB_ACCOUNTS") == "1" else STAGE_ACCOUNT_ROUTES
+        account_route = path in account_routes
         if (path not in allowed and not account_route) or scope.get("query_string"):''',
         )
         .replace(
             original_method,
-            '        if method not in (STAGE_ACCOUNT_ROUTES[path] if account_route else {allowed[path]}):',
+            '        if method not in (account_routes[path] if account_route else {allowed[path]}):',
         )
         .replace(
             original_headers,

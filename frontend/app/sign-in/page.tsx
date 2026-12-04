@@ -1,18 +1,19 @@
 "use client";
 
 import { accountApiUrl } from "../lib/accountApi";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { accountsEnabled, useAccountSession } from "../components/AccountSession";
+import { accountsEnabled, publicWebAccounts, useAccountSession } from "../components/AccountSession";
 import WorkspaceHome from "../components/WorkspaceHome";
 
 const storeLabels: Record<string, string> = {
   apple: "Apple App Store",
   google: "Google Play",
   microsoft: "Microsoft Store",
+  web: "Web",
 };
 
-const showDemoProfile = process.env.NEXT_PUBLIC_BTA_LOCAL_PROFILE_PREVIEW === "1";
+const showDemoProfile = !publicWebAccounts && process.env.NEXT_PUBLIC_BTA_LOCAL_PROFILE_PREVIEW === "1";
 
 async function submitAccountAction(action: string, body: Record<string, string>) {
   const url = accountApiUrl(`/accounts/${action}`);
@@ -29,12 +30,16 @@ export default function SignInPage() {
   const router = useRouter();
   const { session, setSession } = useAccountSession();
   const [mode, setMode] = useState<"signup" | "signin">("signin");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("mode") === "signup") setMode("signup");
+  }, []);
   const [email, setEmail] = useState("");
   const [phase, setPhase] = useState<"register" | "verify" | "complete">("register");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [previewCode, setPreviewCode] = useState("");
+  const [codeRequested, setCodeRequested] = useState(false);
 
   async function finishSignIn(token: string) {
     const response = await fetch(accountApiUrl(`/accounts/me`)!, {
@@ -43,7 +48,7 @@ export default function SignInPage() {
     if (!response.ok) throw new Error("Couldn't load account.");
     const account = await response.json();
     setSession({ token, accountId: account.id, email: account.email, signupStore: storeLabels[account.signup_store] ?? "Unknown" });
-    router.push("/stay-connected");
+    router.push(new URLSearchParams(window.location.search).get("return") === "search" ? "/" : "/stay-connected");
   }
 
   async function run(action: () => Promise<void>, failure: string) {
@@ -118,32 +123,44 @@ export default function SignInPage() {
 
   function requestPreviewCode() {
     void run(async () => {
-      const response = await fetch(accountApiUrl(`/accounts/local-subscriber-code`)!, {
+      const response = await fetch(accountApiUrl(publicWebAccounts ? "/accounts/web/request-code" : "/accounts/local-subscriber-code")!, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify(publicWebAccounts ? { email, mode } : { email }),
       });
       if (response.status === 429) {
         setError("Wait 15 seconds before requesting another code.");
         return;
       }
       if (!response.ok) throw new Error();
-      setPreviewCode((await response.json()).preview_code);
-    }, "Use the sample email and try again.");
+      if (publicWebAccounts) setMessage("If this address is eligible, BTA will email a code.");
+      else setPreviewCode((await response.json()).preview_code);
+      setCodeRequested(true);
+    }, publicWebAccounts ? "We could not request a code. Try again shortly." : "Use the sample email and try again.");
   }
 
   function verifyPreviewCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const code = new FormData(event.currentTarget).get("code");
     void run(async () => {
-      const response = await fetch(accountApiUrl(`/accounts/local-subscriber-verify`)!, {
+      const response = await fetch(accountApiUrl(publicWebAccounts ? "/accounts/web/verify-code" : "/accounts/local-subscriber-verify")!, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code }),
+        body: JSON.stringify(publicWebAccounts ? { email, mode, code } : { email, code }),
       });
+      const codeErrors: Record<number, string> = {
+        400: "That code did not match. Check the six digits and try again.",
+        409: "This code is no longer valid. Request a new code.",
+        410: "This code has expired. Request a new code.",
+        429: "Too many attempts. Request a new code.",
+      };
+      if (codeErrors[response.status]) {
+        setError(codeErrors[response.status]);
+        return;
+      }
       if (!response.ok) throw new Error();
       await finishSignIn((await response.json()).access_token);
-    }, "That code is invalid or expired. Check the six digits or request a new code.");
+    }, "We could not verify your code. Please try again.");
   }
 
   if (!accountsEnabled) return <p>Sign-in is unavailable.</p>;
@@ -151,16 +168,16 @@ export default function SignInPage() {
   return (
     <div className="mx-auto max-w-xl px-4 py-8">
       <WorkspaceHome />
-      <h2 className="mb-5 text-3xl font-bold">Sign in</h2>
+      <h2 className="mb-5 text-3xl font-bold">{mode === "signup" ? "Sign up" : "Sign in"}</h2>
       {session ? <p>You are signed in as {session.email}.</p> : (
         <>
-          {showDemoProfile && (
+          {(showDemoProfile || publicWebAccounts) && (
             <section className="space-y-4" aria-labelledby="email-code-preview">
               <h3 id="email-code-preview" className="font-semibold">Sign in with an email code</h3>
-              <p className="text-sm text-neutral-700">Local preview. Use the sample email and code shown below. This preview sends no emails.</p>
-              {previewCode ? (
-                <form key={previewCode} className="grid gap-4" onSubmit={verifyPreviewCode}>
-                  <p>In the live app, BTA sends the code to {email}. For this preview, enter <strong>{previewCode}</strong>.</p>
+              {showDemoProfile && <p className="text-sm text-neutral-700">Local preview. Use the sample email and code shown below. This preview sends no emails.</p>}
+              {codeRequested ? (
+                <form key={previewCode || email} className="grid gap-4" onSubmit={verifyPreviewCode}>
+                  {showDemoProfile ? <p>For this preview, enter <strong>{previewCode}</strong>.</p> : <p>Enter the six-digit code from your inbox. It expires in 10 minutes.</p>}
                   <label className="grid gap-1">
                     Six-digit code
                     <input type="text" name="code" className="rounded border p-2" inputMode="numeric" autoComplete="one-time-code"
@@ -170,6 +187,7 @@ export default function SignInPage() {
                   <div className="flex flex-wrap gap-4">
                     <button type="button" className="text-blue-700 underline" disabled={busy} onClick={() => {
                       setPreviewCode("");
+                      setCodeRequested(false);
                       setError("");
                       setMessage("");
                     }}>Change email</button>
@@ -181,7 +199,7 @@ export default function SignInPage() {
                   event.preventDefault();
                   requestPreviewCode();
                 }}>
-                  <p>Sample email: <strong>subscriber-preview@example.com</strong></p>
+                  {showDemoProfile && <p>Sample email: <strong>subscriber-preview@example.com</strong></p>}
                   <label className="grid gap-1">
                     Email address
                     <input className="rounded border p-2" type="email" autoComplete="email" required
@@ -190,10 +208,10 @@ export default function SignInPage() {
                   <button type="submit" className="rounded bg-blue-700 p-3 text-white" disabled={busy}>Continue</button>
                 </form>
               )}
-              <button type="button" className="text-blue-700 underline" disabled={busy} onClick={openDemoProfile}>Open separate Admin demo</button>
+              {showDemoProfile && <button type="button" className="text-blue-700 underline" disabled={busy} onClick={openDemoProfile}>Open separate Admin demo</button>}
             </section>
           )}
-          {!showDemoProfile && phase === "register" && (
+          {!publicWebAccounts && !showDemoProfile && phase === "register" && (
             <form onSubmit={mode === "signin" ? signIn : register} className="grid gap-4">
               <label className="grid gap-1">
                 Email address
@@ -214,7 +232,7 @@ export default function SignInPage() {
                 onClick={() => setPhase("verify")}>Continue an existing signup</button>
             </form>
           )}
-          {!showDemoProfile && phase === "verify" && (
+          {!publicWebAccounts && !showDemoProfile && phase === "verify" && (
             <form onSubmit={verify} className="grid gap-4">
               <p>Verify your email address, {email}.</p>
               <label className="grid gap-1">

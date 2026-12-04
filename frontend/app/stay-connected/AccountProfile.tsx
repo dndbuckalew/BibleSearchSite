@@ -613,6 +613,7 @@ export default function AccountProfile({
                 <p className="text-sm text-neutral-600">The available locations depend on your device.</p>
               </>
             )}
+            <p>When downloads are available, eligible results will download as PDF files (.pdf).</p>
             <p className="text-sm text-neutral-600">Preview: these settings save your preferences. History and result downloads are not active here.</p>
           </fieldset>
         </SettingsSection>
