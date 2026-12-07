@@ -26,7 +26,7 @@ from backend.account_database import Account, AccountBase, AccountSession, Subsc
 from backend.account_routes import (
     SESSION_LIFETIME_SECONDS, SUBSCRIBER_IDLE_LIMIT, StayConnectedProfile, build_account_router, token_digest,
 )
-from backend.account_signup_sync import deliver_verified_signups
+from backend.account_signup_sync import deliver_contact_updates, deliver_verified_signups, queue_contact_update
 from backend.account_web_review import (
     WebRegistration, WebRegistrationNotice, queue_web_registration, queue_web_trial_reminders, record_web_decision,
     suspend_expired_registrations, web_access_allowed,
@@ -231,7 +231,15 @@ def mount_web_accounts(
             details = profile.model_dump(exclude={"email"})
             await session.execute(insert(WebProfile).values(account_id=str(account.id), details=details)
                 .on_conflict_do_update(index_elements=[WebProfile.account_id], set_={"details": details}))
+            names = {
+                field: value.strip() for field, value in (("firstname", profile.firstName), ("lastname", profile.lastName))
+                if value.strip()
+            }
+            if names:
+                await queue_contact_update(session, account.id, "profile", names)
             await session.commit()
+        if names and signup_queued is not None:
+            signup_queued()
 
     router = build_account_router(
         sessions, verification_secret=secret.hex(), recovery_secret=secret.hex()+"-unused",
@@ -398,6 +406,7 @@ def mount_configured_web_accounts(app: FastAPI):
                     await suspend_expired_registrations(session, now)
                     await queue_web_trial_reminders(session, now)
                 await deliver_verified_signups(sessions, hubspot, {"web": web_value})
+                await deliver_contact_updates(sessions, hubspot)
                 await deliver_web_registration_notices(sessions, notice_sender, review_inbox, now)
             except SQLAlchemyError:
                 logger.warning("Verified signup sync pass failed: database error")

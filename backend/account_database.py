@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 from fastapi_users.db import SQLAlchemyBaseUserTableUUID, SQLAlchemyUserDatabase
 from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyBaseAccessTokenTable
-from sqlalchemy import ForeignKey, String, delete
+from sqlalchemy import JSON, ForeignKey, String, delete
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -92,6 +92,18 @@ class VerifiedSignupJob(AccountBase):
 
     last_attempt_at: Mapped[datetime | None]
     delivered_at: Mapped[datetime | None]
+
+
+class ContactUpdateJob(AccountBase):
+    __tablename__ = "bta_contact_update_outbox"
+
+    account_id: Mapped[UUID] = mapped_column(
+        ForeignKey("bta_accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    revision: Mapped[UUID]
+    properties: Mapped[dict[str, str]] = mapped_column(JSON)
+    last_attempt_at: Mapped[datetime | None]
 
 
 class AccountDatabase(SQLAlchemyUserDatabase[Account, UUID]):

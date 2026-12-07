@@ -63,7 +63,7 @@ class HubSpotService:
                 "status": "existing_contact",
                 "message": (
                     "This email address is already connected with "
-                    "Bible Therapy Assistant™. Each email address "
+                    "Bible Therapy Assistantâ„¢. Each email address "
                     "can only be associated with one contact. "
                     "Would you like to update the information "
                     "associated with this email address?"
@@ -189,3 +189,28 @@ class HubSpotService:
         )
         updated.raise_for_status()
         return contact_id
+
+    def update_linked_contact(self, *, account_id: str, properties: dict[str, str]) -> None:
+        """Update only BTA-owned fields on the contact linked to this account."""
+        if not self.access_token:
+            raise ValueError("HUBSPOT_ACCESS_TOKEN is not configured.")
+        if not properties or not properties.keys() <= {"firstname", "lastname", "bta_account_status"}:
+            raise ValueError("Unsupported BTA contact fields.")
+        collection = f"{self.base_url}/crm/v3/objects/contacts"
+        headers = {"Authorization": f"Bearer {self.access_token}"}
+        contact = requests.get(
+            f"{collection}/{quote(account_id, safe='')}",
+            params={"idProperty": "bta_account_id", "properties": "bta_account_id"},
+            headers=headers,
+            timeout=10,
+        )
+        contact.raise_for_status()
+        record = contact.json()
+        if record["properties"].get("bta_account_id") != account_id:
+            raise ValueError("HubSpot returned a different BTA account.")
+        contact_id = quote(str(record["id"]), safe="")
+        response = requests.patch(
+            f"{collection}/{contact_id}", headers=headers,
+            json={"properties": properties}, timeout=10,
+        )
+        response.raise_for_status()

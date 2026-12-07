@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.account_audit import record_account_event
+from backend.account_signup_sync import queue_contact_update
 from backend.account_database import Account, AccountBase, AccountSession
 
 
@@ -69,6 +70,8 @@ async def record_web_decision(
     if updated is None:
         return False
     session.add(WebRegistrationNotice(account_id=account_id, kind="decision", queued_at=now))
+    if decision == "approved":
+        await queue_contact_update(session, account_id, "status", {"bta_account_status": "Active"})
     record_account_event(
         session, account_id=account_id, now=now, action="admin_decision",
         outcome=decision, actor_id=reviewer.id,
@@ -97,6 +100,7 @@ async def suspend_expired_registrations(session: AsyncSession, now: datetime) ->
     if account_ids:
         await session.execute(delete(AccountSession).where(AccountSession.user_id.in_(account_ids)))
         for account_id in account_ids:
+            await queue_contact_update(session, account_id, "status", {"bta_account_status": "Suspended"})
             record_account_event(session, account_id=account_id, now=now, action="web_access", outcome="suspended")
             record_account_event(session, account_id=account_id, now=now, action="account_sessions", outcome="revoked")
         await session.execute(
