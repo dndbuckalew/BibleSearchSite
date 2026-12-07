@@ -9,7 +9,7 @@ export const accountsEnabled = publicWebAccounts || process.env.NEXT_PUBLIC_BTA_
 
 export const readerSessionRequired = publicWebAccounts || process.env.NEXT_PUBLIC_BTA_REQUIRE_READER_SESSION === "1";
 
-export type BtaSession = { token: string; accountId: string; email: string; signupStore: string };
+export type BtaSession = { token: string; accountId: string; email: string; signupStore: string; remainingSeconds?: number };
 
 const SessionContext = createContext<{
   draftQuestion: string;
@@ -18,11 +18,11 @@ const SessionContext = createContext<{
   setSession: (session: BtaSession | null) => void;
 } | null>(null);
 
-function SubscriberInactivity({ token, onExpire }: { token: string; onExpire: () => void }) {
+function SubscriberInactivity({ token, onExpire, remainingSeconds = 1800 }: { token: string; onExpire: () => void; remainingSeconds?: number }) {
   const [warning, setWarning] = useState(false);
 
   useEffect(() => {
-    let deadline = Date.now() + 30 * 60_000;
+    let deadline = Date.now() + remainingSeconds * 1_000;
     let lastRequest = Date.now();
     let active = true;
 
@@ -73,7 +73,7 @@ function SubscriberInactivity({ token, onExpire }: { token: string; onExpire: ()
       window.removeEventListener("bta-stay-signed-in", recordActivity);
       document.removeEventListener("visibilitychange", checkDeadline);
     };
-  }, [token, onExpire]);
+  }, [token, onExpire, remainingSeconds]);
 
   return warning ? (
     <div className="mx-auto w-full max-w-4xl bg-blue-50 p-4 text-blue-950">
@@ -88,10 +88,31 @@ export function AccountSessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<BtaSession | null>(null);
   const [draftQuestion, setDraftQuestion] = useState("");
   const expire = useCallback(() => setSession(null), []);
+  useEffect(() => {
+    if (!publicWebAccounts) return;
+    const controller = new AbortController();
+    const url = accountApiUrl("/accounts/web/restore-session");
+    if (!url) return;
+    void fetch(url, { method: "POST", credentials: "include", cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const restored = await response.json();
+        if (controller.signal.aborted) return;
+        setSession((current) => current ?? {
+          token: restored.access_token,
+          accountId: restored.account_id,
+          email: restored.email,
+          signupStore: restored.signup_store === "web" ? "Web" : "Unknown",
+          remainingSeconds: restored.remaining_seconds,
+        });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
   return (
     <SessionContext.Provider value={{ session, setSession, draftQuestion, setDraftQuestion }}>
       {session && (session.email === "subscriber-preview@example.com" || session.signupStore === "Web") && (
-        <SubscriberInactivity key={session.token} token={session.token} onExpire={expire} />
+        <SubscriberInactivity key={session.token} token={session.token} remainingSeconds={session.remainingSeconds} onExpire={expire} />
       )}
       {children}
     </SessionContext.Provider>
@@ -116,6 +137,7 @@ export function AccountHeaderAction() {
     try {
       const response = await fetch(accountApiUrl(`/accounts/logout`)!, {
         method: "POST",
+        credentials: publicWebAccounts ? "include" : "same-origin",
         headers: { Authorization: `Bearer ${session.token}` },
       });
       if (!response.ok && response.status !== 401) throw new Error();

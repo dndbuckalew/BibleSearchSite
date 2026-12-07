@@ -19,6 +19,7 @@ from fastapi_users.exceptions import InvalidPasswordException
 from fastapi_users.manager import BaseUserManager, UUIDIDMixin
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from backend.account_web_review import web_access_allowed
 from backend.account_database import Account, AccountDatabase, AccountLanguageSettings, AccountSession, AccountSettings, AccountSettingsOnboarding, AccountStorageSettings, SubscriberSessionActivity
 
 
@@ -43,8 +44,11 @@ class AccountSessionStrategy(DatabaseStrategy[Account, UUID, AccountSession]):
         hashed_token = token_digest(token)
         user = await super().read_token(hashed_token, user_manager)
         if user is not None and (user.email == LOCAL_SUBSCRIBER_EMAIL or user.signup_store == "web"):
+            now = datetime.now(UTC).replace(tzinfo=None)
+            if user.signup_store == "web" and not await web_access_allowed(self.database.session, user.id, now):
+                return None
             activity = await self.database.session.get(SubscriberSessionActivity, hashed_token)
-            if activity is None or activity.last_activity <= datetime.now(UTC).replace(tzinfo=None) - SUBSCRIBER_IDLE_LIMIT:
+            if activity is None or activity.last_activity <= now - SUBSCRIBER_IDLE_LIMIT:
                 return None
         return user
 

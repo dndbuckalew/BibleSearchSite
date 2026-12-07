@@ -40,6 +40,7 @@ export default function SignInPage() {
   const [busy, setBusy] = useState(false);
   const [previewCode, setPreviewCode] = useState("");
   const [codeRequested, setCodeRequested] = useState(false);
+  const [rememberSession, setRememberSession] = useState(false);
 
   async function finishSignIn(token: string, newAccount = false) {
     const response = await fetch(accountApiUrl(`/accounts/me`)!, {
@@ -147,7 +148,8 @@ export default function SignInPage() {
       const response = await fetch(accountApiUrl(publicWebAccounts ? "/accounts/web/verify-code" : "/accounts/local-subscriber-verify")!, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(publicWebAccounts ? { email, mode, code } : { email, code }),
+        credentials: publicWebAccounts ? "include" : "same-origin",
+        body: JSON.stringify(publicWebAccounts ? { email, mode, code, remember_session: rememberSession } : { email, code }),
       });
       const codeErrors: Record<number, string> = {
         400: "That code did not match. Check the six digits and try again.",
@@ -185,6 +187,12 @@ export default function SignInPage() {
                     <input type="text" name="code" className="rounded border p-2" inputMode="numeric" autoComplete="one-time-code"
                       pattern="[0-9]{6}" maxLength={6} required autoFocus />
                   </label>
+                  {publicWebAccounts && (
+                    <label className="flex min-h-11 items-center gap-2">
+                      <input type="checkbox" checked={rememberSession} onChange={(event) => setRememberSession(event.target.checked)} />
+                      Stay signed in on this device
+                    </label>
+                  )}
                   <button type="submit" className="rounded bg-blue-700 p-3 text-white" disabled={busy}>Verify and sign in</button>
                   <div className="flex flex-wrap gap-4">
                     <button type="button" className="text-blue-700 underline" disabled={busy} onClick={() => {

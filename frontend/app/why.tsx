@@ -29,8 +29,10 @@ export default function WhyPage() {
 }, []);
   const { session, draftQuestion, setDraftQuestion } = useAccountSession();
   const [needsAccount, setNeedsAccount] = useState(false);
-  const [question, setQuestion] = useState(draftQuestion);
-  useEffect(() => { if (draftQuestion) setDraftQuestion(""); }, [draftQuestion, setDraftQuestion]);
+  const [restoredDraft] = useState(draftQuestion);
+  const [question, setQuestion] = useState(restoredDraft);
+  // Consume only the draft this page mounted with. A new draft belongs to the return trip.
+  useEffect(() => { if (restoredDraft) setDraftQuestion(""); }, [restoredDraft, setDraftQuestion]);
   const speech = useQuestionSpeech((text) => {
     setQuestion((previous) => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + text);
   });

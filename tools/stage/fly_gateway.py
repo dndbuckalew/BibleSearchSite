@@ -54,7 +54,7 @@ class StageGateway:
                 account_route and name.lower() in {
                     b"origin", b"x-bta-stage-account-gateway", b"x-bta-stage-account-session",
                 }
-            )
+            ) or (path == "/accounts/web/restore-session" and name.lower() == b"cookie")
         ]
 
         async def protected_send(message):
@@ -62,7 +62,10 @@ class StageGateway:
                 message = dict(message)
                 message["headers"] = [
                     (name, value) for name, value in message.get("headers", [])
-                    if name.lower() == b"content-type"
+                    if name.lower() == b"content-type" or (
+                        path in {"/accounts/web/verify-code", "/accounts/web/restore-session", "/accounts/logout"}
+                        and name.lower() == b"set-cookie"
+                    )
                 ] + [(b"cache-control", b"no-store"), (b"referrer-policy", b"no-referrer")]
             await send(message)
 

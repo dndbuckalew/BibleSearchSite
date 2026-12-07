@@ -23,6 +23,7 @@ const liveMethods = new Map([...methods].filter(([path]) =>
 for (const [path, method] of [
   ["/accounts/web/request-code", "POST"],
   ["/accounts/web/verify-code", "POST"],
+  ["/accounts/web/restore-session", "POST"],
   ["/api/query", "POST"],
   ["/api/results/stream", "POST"],
   ["/api/scripture/options", "GET"],
@@ -54,6 +55,10 @@ export default async function handler(req, res) {
   if (typeof session === "string" && /^Bearer [A-Za-z0-9_-]{43}$/.test(session)) {
     headers["x-bta-stage-account-session"] = session;
   }
+  if (path === "/accounts/web/restore-session") {
+    const remember = /(?:^|;\s*)__Host-bta-remember=([A-Za-z0-9_-]{43})(?=;|$)/.exec(req.headers.cookie ?? "");
+    if (remember) headers.cookie = "__Host-bta-remember=" + remember[1];
+  }
   let body;
   if (req.method !== "GET" && req.body != null) {
     if (typeof req.body !== "object" || Buffer.isBuffer(req.body)) return res.status(400).end();
@@ -75,6 +80,10 @@ export default async function handler(req, res) {
       res.setHeader("Content-Type", response.headers.get("content-type") ?? "application/x-ndjson");
       await pipeline(Readable.fromWeb(response.body), res);
       return;
+    }
+    if (["/accounts/web/verify-code", "/accounts/web/restore-session", "/accounts/logout"].includes(path)) {
+      const cookie = response.headers.get("set-cookie");
+      if (cookie?.startsWith("__Host-bta-remember=")) res.setHeader("Set-Cookie", cookie);
     }
     const result = await response.text();
     if (response.headers.get("content-type")?.includes("application/json")) {

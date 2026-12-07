@@ -1,6 +1,7 @@
 """Loopback-only browser fixture server for the V6.5.3 dev acceptance run."""
 from contextlib import asynccontextmanager
 from threading import Event
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi import FastAPI
@@ -47,7 +48,12 @@ async def lifespan(_app):
     try:
         with (
             patch.object(ai_reflection_service, "generate_ai_reflection", side_effect=reflection),
-            patch.object(scripture_retrieval.requests, "get", side_effect=scripture_get),
+            patch.object(
+                scripture_retrieval, "requests", SimpleNamespace(
+                    get=scripture_get, utils=scripture_retrieval.requests.utils,
+                    RequestException=scripture_retrieval.requests.RequestException,
+                ),
+            ),
             patch.object(scripture_retrieval, "local_verses", side_effect=local_verses),
         ):
             yield
