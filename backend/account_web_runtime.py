@@ -147,7 +147,8 @@ def mount_web_accounts(app: FastAPI, *, sessions, secret: bytes, send_code, orig
                 raise HTTPException(400, "That code did not match. Check the six digits and try again.")
 
             account = await lookup(session, email)
-            if account is None and body.mode == "signup":
+            new_account = account is None and body.mode == "signup"
+            if new_account:
                 account = Account(email=email, hashed_password="passwordless-account", signup_store="web",
                                   is_verified=True, is_active=True)
                 session.add(account)
@@ -162,7 +163,7 @@ def mount_web_accounts(app: FastAPI, *, sessions, secret: bytes, send_code, orig
             await session.flush()
             session.add(SubscriberSessionActivity(token=hashed, last_activity=now))
             await session.commit()
-        return {"access_token": token}
+        return {"access_token": token, "new_account": new_account}
 
     async def disabled(*_):
         raise HTTPException(404)

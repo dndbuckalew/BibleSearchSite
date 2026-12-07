@@ -26,9 +26,11 @@ function ProfileContent({ session }: {
   const [data, setData] = useState<{ profile: Partial<AudienceFormData>; settings: ProfileSettings } | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [startWithProfile, setStartWithProfile] = useState(false);
 
   useEffect(() => {
     let active = true;
+    setStartWithProfile(new URLSearchParams(window.location.search).get("setup") === "profile");
     Promise.all([
       accountRequest(session.token, "stay-connected"),
       accountRequest(session.token, "settings"),
@@ -53,7 +55,7 @@ function ProfileContent({ session }: {
   if (!data) return <p role="status">Loading your account…</p>;
 
   return (
-    <AccountProfile initial={data.profile} accountId={session.accountId} signupStore={session.signupStore} initialSettings={data.settings}
+    <AccountProfile initial={data.profile} accountId={session.accountId} signupStore={session.signupStore} initialSettings={data.settings} startWithProfile={startWithProfile}
       skipSetup={async (settings) => {
         const saved = await accountRequest(session.token, "settings", { ...settings, finish_onboarding: true });
         if (!saved.onboarding_complete) throw new Error("Setup was not completed.");

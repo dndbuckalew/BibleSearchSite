@@ -41,14 +41,15 @@ export default function SignInPage() {
   const [previewCode, setPreviewCode] = useState("");
   const [codeRequested, setCodeRequested] = useState(false);
 
-  async function finishSignIn(token: string) {
+  async function finishSignIn(token: string, newAccount = false) {
     const response = await fetch(accountApiUrl(`/accounts/me`)!, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!response.ok) throw new Error("Couldn't load account.");
     const account = await response.json();
     setSession({ token, accountId: account.id, email: account.email, signupStore: storeLabels[account.signup_store] ?? "Unknown" });
-    router.push(new URLSearchParams(window.location.search).get("return") === "search" ? "/" : "/stay-connected");
+    const returningToSearch = publicWebAccounts || new URLSearchParams(window.location.search).get("return") === "search";
+    router.push(newAccount ? "/stay-connected?setup=profile" : returningToSearch ? "/" : "/stay-connected");
   }
 
   async function run(action: () => Promise<void>, failure: string) {
@@ -159,7 +160,8 @@ export default function SignInPage() {
         return;
       }
       if (!response.ok) throw new Error();
-      await finishSignIn((await response.json()).access_token);
+      const { access_token, new_account } = await response.json();
+      await finishSignIn(access_token, new_account === true);
     }, "We could not verify your code. Please try again.");
   }
 

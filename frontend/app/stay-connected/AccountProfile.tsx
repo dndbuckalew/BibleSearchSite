@@ -278,13 +278,14 @@ function SubscriptionPreview({ input, button, row }: { input: string; button: st
   );
 }
 export default function AccountProfile({
-  initial, accountId, signupStore, saveProfile, initialSettings, saveSettings, skipSetup,
+  initial, accountId, signupStore, saveProfile, initialSettings, saveSettings, skipSetup, startWithProfile = false,
 }: {
   initial: Profile;
   accountId: string;
   signupStore: string;
   saveProfile: (profile: Profile) => Promise<void>;
   initialSettings: ProfileSettings;
+  startWithProfile?: boolean;
   saveSettings: (settings: ProfileSettings, finishOnboarding: boolean) => Promise<void>;
   skipSetup: (settings: ProfileSettings) => Promise<void>;
 }) {
@@ -299,8 +300,10 @@ export default function AccountProfile({
   const [skipError, setSkipError] = useState(false);
   const [showSettingsJump, setShowSettingsJump] = useState(false);
   useEffect(() => {
-    if (!initialSettings.onboarding_complete) onboardingHeading.current?.focus();
-  }, [initialSettings.onboarding_complete]);
+    if (initialSettings.onboarding_complete) return;
+    onboardingHeading.current?.focus();
+    if (startWithProfile && profileSection.current) profileSection.current.open = true;
+  }, [initialSettings.onboarding_complete, startWithProfile]);
   const [openSetting, setOpenSetting] = useState("");
   function toggleSetting(title: string) {
     setOpenSetting((current) => current === title ? "" : title);
@@ -405,6 +408,7 @@ export default function AccountProfile({
           <h3 id="account-setup-heading" ref={onboardingHeading} tabIndex={-1} className="text-lg font-semibold">
             Set up your BTA account
           </h3>
+          {startWithProfile && <p>Start by adding your first and last name in User Profile. Your verified email is already filled in.</p>}
           <p><strong>Use BTA right away.</strong> You can ask Scripture questions and read answers using BTA’s built-in AI, default language, and default voice.</p>
           <p><strong>What needs setup.</strong> To connect your own AI, save question history on this device, or choose where eligible downloads go, review System Settings. BTA starts with question history off. Saving results to an outside location requires your own AI.</p>
           <p>You can skip now and return to Your BTA Account anytime to review your profile or change settings.</p>
