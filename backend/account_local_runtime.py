@@ -45,6 +45,7 @@ STAGE_WEB_ROUTES.update({
     "/accounts/web/request-code": {"POST"},
     "/accounts/web/verify-code": {"POST"},
     "/accounts/web/restore-session": {"POST"},
+    "/accounts/web/reviews": {"GET", "POST"},
     "/api/query": {"POST"},
     "/api/results/stream": {"POST"},
     "/api/scripture/options": {"GET"},

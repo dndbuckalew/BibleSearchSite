@@ -49,8 +49,10 @@ export default function SignInPage() {
     if (!response.ok) throw new Error("Couldn't load account.");
     const account = await response.json();
     setSession({ token, accountId: account.id, email: account.email, signupStore: storeLabels[account.signup_store] ?? "Unknown" });
-    const returningToSearch = publicWebAccounts || new URLSearchParams(window.location.search).get("return") === "search";
-    router.push(newAccount ? "/stay-connected?setup=profile" : returningToSearch ? "/" : "/stay-connected");
+    const returnTo = new URLSearchParams(window.location.search).get("return");
+    if (newAccount) router.push("/stay-connected?setup=profile");
+    else if (publicWebAccounts && returnTo === "review") router.push("/admin/reviews");
+    else router.push(publicWebAccounts || returnTo === "search" ? "/" : "/stay-connected");
   }
 
   async function run(action: () => Promise<void>, failure: string) {

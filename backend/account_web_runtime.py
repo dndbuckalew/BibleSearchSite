@@ -19,6 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Mapped, mapped_column
 from typing import Literal
+from uuid import UUID
 
 from backend.account_audit import record_account_event
 from backend.account_database import Account, AccountBase, AccountSession, SubscriberSessionActivity, VerifiedSignupJob
@@ -27,7 +28,7 @@ from backend.account_routes import (
 )
 from backend.account_signup_sync import deliver_verified_signups
 from backend.account_web_review import (
-    WebRegistration, WebRegistrationNotice, queue_web_registration, queue_web_trial_reminders,
+    WebRegistration, WebRegistrationNotice, queue_web_registration, queue_web_trial_reminders, record_web_decision,
     suspend_expired_registrations, web_access_allowed,
 )
 from backend.platform.integrations.hubspot.hubspot_service import HubSpotService
@@ -61,6 +62,12 @@ REMEMBER_COOKIE = "__Host-bta-remember"
 class CodeVerification(CodeRequest):
     remember_session: bool = False
     code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class WebReviewDecision(BaseModel):
+    account_id: UUID
+    decision: Literal["approved", "denied"]
+    reason: str = Field(min_length=1, max_length=1000)
 
 
 def utc_now():
@@ -108,6 +115,7 @@ def smtp_sender_from_environment(*, account_notices=False):
 
 def mount_web_accounts(
     app: FastAPI, *, sessions, secret: bytes, send_code, origin: str, signup_queued=None,
+    reviewer_ids: frozenset[UUID] = frozenset(),
 ):
     if len(secret) < 32:
         raise ValueError("Web account verification requires a strong secret.")
@@ -234,6 +242,43 @@ def mount_web_accounts(
     app.include_router(router)
     require_account = app.state.require_reader_session
 
+    async def require_reviewer(account: Account = Depends(require_account)):
+        if account.id not in reviewer_ids:
+            raise HTTPException(403, "Registration review requires an authorized Admin.")
+        return account
+
+    @app.get("/accounts/web/reviews")
+    async def pending_reviews(response: Response, reviewer: Account = Depends(require_reviewer)):
+        async with sessions() as session:
+            rows = (await session.execute(
+                select(WebRegistration, Account.email)
+                .join(Account, Account.id == WebRegistration.account_id)
+                .where(WebRegistration.decision == "pending", WebRegistration.ends_at > utc_now())
+                .order_by(WebRegistration.ends_at)
+                .limit(100)
+            )).all()
+        response.headers["Cache-Control"] = "no-store"
+        return [{
+            "account_id": str(registration.account_id), "email": email,
+            "ends_at": registration.ends_at.replace(tzinfo=UTC),
+        } for registration, email in rows]
+
+    @app.post("/accounts/web/reviews")
+    async def decide_review(body: WebReviewDecision, request: Request, reviewer: Account = Depends(require_reviewer)):
+        require_origin(request)
+        if not body.reason.strip():
+            raise HTTPException(422, "Enter a reason for the decision.")
+        async with sessions.begin() as session:
+            updated = await record_web_decision(
+                session, account_id=body.account_id, reviewer=reviewer, reviewer_ids=reviewer_ids,
+                decision=body.decision, reason=body.reason, now=utc_now(),
+            )
+            if not updated:
+                raise HTTPException(409, "This registration is no longer awaiting a decision.")
+        if signup_queued is not None:
+            signup_queued()
+        return {"decision": body.decision}
+
     @app.middleware("http")
     async def remembered_session_transport(request: Request, call_next):
         if request.url.path == "/accounts/web/restore-session" and request.method == "POST":
@@ -286,7 +331,8 @@ async def deliver_web_registration_notices(sessions, send_notice, review_inbox: 
             cutoff = registration.ends_at.strftime("%Y-%m-%d at %H:%M UTC")
             if notice.kind == "admin_review":
                 destination, subject = review_inbox, "BTA web registration needs review"
-                body = f"Review BTA account {registration.account_id} before its trial ends on {cutoff}."
+                review_url = os.environ["BTA_WEB_ORIGIN"].rstrip("/") + "/admin/reviews"
+                body = f"Review BTA account {registration.account_id} before its trial ends on {cutoff}.\n{review_url}"
             elif notice.kind == "trial_reminder":
                 if registration.decision != "pending" or registration.ends_at <= now:
                     notice.discarded_at = now
@@ -326,6 +372,9 @@ def mount_configured_web_accounts(app: FastAPI):
     sender = smtp_sender_from_environment()
     notice_sender = smtp_sender_from_environment(account_notices=True)
     review_inbox = os.environ.get("BTA_WEB_REVIEW_INBOX", "info@bibleta.com")
+    reviewer_ids = frozenset(
+        UUID(value.strip()) for value in os.environ.get("BTA_WEB_REVIEWER_IDS", "").split(",") if value.strip()
+    )
     hubspot = HubSpotService()
     if not hubspot.access_token:
         raise ValueError("Web account CRM sync requires the approved HubSpot credential.")
@@ -375,5 +424,5 @@ def mount_configured_web_accounts(app: FastAPI):
     app.router.lifespan_context = account_lifespan
     mount_web_accounts(
         app, sessions=sessions, secret=os.environ["BTA_WEB_CODE_SECRET"].encode(),
-        send_code=sender, origin=os.environ["BTA_WEB_ORIGIN"], signup_queued=signup_ready.set,
+        send_code=sender, origin=os.environ["BTA_WEB_ORIGIN"], signup_queued=signup_ready.set, reviewer_ids=reviewer_ids,
     )

@@ -29,6 +29,8 @@ for (const [path, method] of [
   ["/api/scripture/options", "GET"],
 ]) liveMethods.set(path, [method]);
 
+liveMethods.set("/accounts/web/reviews", ["GET", "POST"]);
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (process.env.BTA_STAGE_ACCOUNT_PROXY_ENABLED !== "1" ||

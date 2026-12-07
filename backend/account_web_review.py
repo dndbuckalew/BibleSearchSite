@@ -48,9 +48,11 @@ def queue_web_registration(session: AsyncSession, account_id: UUID, now: datetim
 
 async def record_web_decision(
     session: AsyncSession, *, account_id: UUID, reviewer: Account,
-    decision: Literal["approved", "denied"], reason: str, now: datetime,
+    decision: Literal["approved", "denied"], reason: str, now: datetime, reviewer_ids: frozenset[UUID] = frozenset(),
 ) -> bool:
-    if not (reviewer.is_superuser and reviewer.is_active and reviewer.is_verified):
+    if not (
+        reviewer.is_active and reviewer.is_verified and (reviewer.is_superuser or reviewer.id in reviewer_ids)
+    ):
         raise PermissionError("An active, verified Admin is required.")
     reason = reason.strip()
     if decision not in ("approved", "denied") or not 1 <= len(reason) <= 1000:
