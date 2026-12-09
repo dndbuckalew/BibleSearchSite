@@ -28,7 +28,7 @@ from backend.account_routes import (
 )
 from backend.account_signup_sync import deliver_contact_updates, deliver_verified_signups, queue_contact_update
 from backend.account_web_review import (
-    WebRegistration, WebRegistrationNotice, queue_web_registration, queue_web_trial_reminders, record_web_decision,
+    WebRegistration, WebRegistrationNotice, queue_web_trial_reminders, record_web_decision, start_web_trial,
     suspend_expired_registrations, web_access_allowed,
 )
 from backend.platform.integrations.hubspot.hubspot_service import HubSpotService
@@ -194,11 +194,14 @@ def mount_web_accounts(
                 session.add(account)
                 await session.flush()
                 session.add(VerifiedSignupJob(account_id=account.id))
-                queue_web_registration(session, account.id, now)
+                record_account_event(session, account_id=account.id, now=now, action="web_registration", outcome="verified")
+                record_account_event(session, account_id=account.id, now=now, action="crm_signup_sync", outcome="queued")
             elif account is None or not account.is_active or account.is_superuser or not account.is_verified:
                 raise HTTPException(409, "This code is no longer valid. Request a new code.")
             if not new_account and not await web_access_allowed(session, account.id, now):
                 raise HTTPException(409, "This code is no longer valid. Request a new code.")
+            if account.signup_store == "web":
+                await start_web_trial(session, account.id, now)
             await session.execute(update(WebCode).where(WebCode.email == email).values(fingerprint=""))
             token = token_urlsafe(32)
             hashed = token_digest(token)

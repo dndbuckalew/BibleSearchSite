@@ -38,13 +38,17 @@ class WebRegistrationNotice(AccountBase):
     discarded_at: Mapped[datetime | None]
 
 
-def queue_web_registration(session: AsyncSession, account_id: UUID, now: datetime) -> None:
-    session.add(WebRegistration(account_id=account_id, starts_at=now, ends_at=now + timedelta(days=7)))
+async def start_web_trial(session: AsyncSession, account_id: UUID, now: datetime) -> None:
+    started = await session.scalar(
+        insert(WebRegistration).values(account_id=account_id, starts_at=now, ends_at=now + timedelta(days=7))
+        .on_conflict_do_nothing(index_elements=[WebRegistration.account_id])
+        .returning(WebRegistration.account_id)
+    )
+    if started is None:
+        return
     session.add(WebRegistrationNotice(account_id=account_id, kind="admin_review", queued_at=now))
-    record_account_event(session, account_id=account_id, now=now, action="web_registration", outcome="verified")
     record_account_event(session, account_id=account_id, now=now, action="web_trial", outcome="started")
     record_account_event(session, account_id=account_id, now=now, action="admin_review", outcome="queued")
-    record_account_event(session, account_id=account_id, now=now, action="crm_signup_sync", outcome="queued")
 
 
 async def record_web_decision(
@@ -82,7 +86,7 @@ async def record_web_decision(
 async def web_access_allowed(session: AsyncSession, account_id: UUID, now: datetime) -> bool:
     registration = await session.get(WebRegistration, account_id)
     if registration is None:
-        # Existing accounts have no trial row. Do not choose their cutoff retroactively.
+        # A verified web sign-in starts eligible legacy trials. Access checks do not.
         return True
     return registration.decision == "approved" or registration.ends_at > now
 
