@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
+import Link from "next/link";
+import { readerSessionRequired, useAccountSession } from "./components/AccountSession";
 import { resultEvents, runReflection, scriptureOptions } from './lib/btaApi';
 import type { Execution, ScriptureOption } from './lib/btaApi';
 import IncrementalReader, { sectionNames } from './components/IncrementalReader';
@@ -25,7 +27,16 @@ export default function WhyPage() {
     setQueryCount(count);
   }
 }, []);
-  const [question, setQuestion] = useState('');
+  const { session } = useAccountSession();
+  const [needsAccount, setNeedsAccount] = useState(false);
+  const [question, setQuestion] = useState("");
+  const sessionToken = session?.token;
+  useEffect(() => {
+    if (sessionToken) {
+      setQuestion("");
+      setNeedsAccount(false);
+    }
+  }, [sessionToken]);
   const speech = useQuestionSpeech((text) => {
     setQuestion((previous) => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + text);
   });
@@ -125,7 +136,7 @@ export default function WhyPage() {
           return;
         }
         const decision: DecisionResponse = await runReflection({
-          question: prepared.lookup, scripture_option: parent ? undefined : selection,
+          question: prepared.lookup, sessionToken: session?.token, scripture_option: parent ? undefined : selection,
           parent_execution: parent, want_commentary: true, signal,
         });
         if (!current()) return;
@@ -139,7 +150,7 @@ export default function WhyPage() {
       }
       execution.current = accepted;
       publish({});
-      for await (const event of resultEvents(accepted, signal)) {
+      for await (const event of resultEvents(accepted, signal, session?.token)) {
         if (!current()) return;
         if (event.event === 'section') {
           if (!sectionNames.includes(event.section) || view.ready.includes(event.section) || view.failed.includes(event.section)) continue;
@@ -162,6 +173,7 @@ export default function WhyPage() {
         } else if (event.event === 'complete') {
           const complete = event.success && sectionNames.every(section => view.ready.includes(section));
           publish({ status: complete ? 'complete' : 'partial', escalation: event.escalation,
+            accountId: session?.accountId,
             announcement: event.escalation ? 'Support information is available.'
               : complete ? 'Response complete. Scripture references are ready to explore.'
               : 'The response is incomplete. Sections already available are still readable.' });
@@ -187,10 +199,15 @@ export default function WhyPage() {
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (readerSessionRequired && !session) {
+      setNeedsAccount(true);
+      return;
+    }
+    setNeedsAccount(false);
     void start(question);
   };
 
-  if (result) return <IncrementalReader result={result} restoreFocus={restoreFocus} onEdit={edit}
+  if (result) return <IncrementalReader result={result} session={session} restoreFocus={restoreFocus} onEdit={edit}
     onStop={() => {
       abandon();
       setResult({ ...result, status: 'interrupted',
@@ -230,6 +247,13 @@ export default function WhyPage() {
       </h2>
 
 <form onSubmit={handleSubmit} className="space-y-4 w-full">
+  {needsAccount && (
+    <div className="space-y-2 rounded bg-blue-50 p-3">
+      <p role="status">A BTA account is required to explore Scripture. Sign in or create a free BTA account to continue.</p>
+      <Link className="bta-button" href="/sign-in?return=search">Sign in</Link>
+      <Link className="bta-button" href="/sign-in?mode=signup&return=search">Sign up</Link>
+    </div>
+  )}
   
         <div className="relative">
         <textarea

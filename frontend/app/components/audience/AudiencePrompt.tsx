@@ -12,7 +12,7 @@ type ContactType =
   | "Educational Institution"
   | "Other";
 
-type AudienceFormData = {
+export type AudienceFormData = {
   firstName: string;
   lastName: string;
   email: string;

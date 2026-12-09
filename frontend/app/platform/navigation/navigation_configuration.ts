@@ -20,4 +20,7 @@ export const primaryNavigation: NavigationItem[] = [
 
 export const supportingDocumentsNavigation: NavigationItem[] = [
   { label: "How BTA Works", href: "/menu/how_bta_works", display: true },
+  { label: "FAQs", href: "/menu/faqs", display: true },
+  { label: "AI Guide", href: "/menu/ai-guide", display: true },
+  { label: "Privacy Notice", href: "/menu/privacy-notice", display: true },
 ];

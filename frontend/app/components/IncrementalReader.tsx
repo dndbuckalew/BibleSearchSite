@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { accountsEnabled, type BtaSession } from "./AccountSession";
+import { accountApiUrl } from "../lib/accountApi";
+import { saveResultsPdf, type DownloadPreference } from "../lib/resultsPdf";
 import ExpandableSection from "./ExpandableSection";
 import ListeningControls, { listeningStatus } from "./ListeningControls";
 import { useResultsReader } from "../lib/useResultsReader";
@@ -32,12 +36,14 @@ export type ActiveResult = {
   code?: string;
   escalation?: string;
   announcement: string;
+  accountId?: string;
 };
 
 export default function IncrementalReader({
-  result, onEdit, onStop, onExplore, onReturn, onRetry, restoreFocus,
+  result, session, onEdit, onStop, onExplore, onReturn, onRetry, restoreFocus,
 }: {
   result: ActiveResult;
+  session?: BtaSession | null;
   onEdit: () => void;
   onStop: () => void;
   onExplore: (reference: string, index: number) => void;
@@ -76,6 +82,71 @@ export default function IncrementalReader({
     reflection: data.reflection ?? "",
   };
   const complete = status === "complete";
+  const eligibleToken = complete && !result.escalation && session &&
+    result.accountId === session.accountId ? session.token : undefined;
+  const [access, setAccess] = useState<{
+    token: string; resultId: number; reason?: string; preference?: DownloadPreference;
+  }>();
+  const [saveMessage, setSaveMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const saveInProgress = useRef(false);
+
+  useEffect(() => {
+    setSaveMessage("");
+    if (!eligibleToken) return;
+    const controller = new AbortController();
+    const read = async (path: string) => {
+      const url = accountApiUrl(path);
+      if (!url) throw new Error("Account settings are unavailable.");
+      const response = await fetch(url, {
+        cache: "no-store",
+        headers: { Authorization: "Bearer " + eligibleToken },
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error("Account settings could not be checked.");
+      return response.json();
+    };
+    void Promise.all([read("/accounts/stay-connected"), read("/accounts/settings")]).then(([profile, settings]) => {
+      if (controller.signal.aborted) return;
+      const reason = !profile.profile_confirmed ? "Confirm and save your profile before downloading."
+        : !settings.storage_saved ? "Save your Storage and downloads settings first." : undefined;
+      setAccess({ token: eligibleToken, resultId: result.id, reason,
+        preference: settings.result_download === "prompt" ? "prompt" : "downloads" });
+    }).catch(() => {
+      if (!controller.signal.aborted) setAccess({ token: eligibleToken, resultId: result.id,
+        reason: "BTA could not check your account settings. Sign in again or reopen the result." });
+    });
+    return () => controller.abort();
+  }, [eligibleToken, result.id]);
+
+  const currentAccess = access?.token === eligibleToken && access?.resultId === result.id ? access : undefined;
+  const saveReason = !session ? "Sign in to save eligible results."
+    : !complete || result.escalation ? "Only complete results can be downloaded."
+    : !eligibleToken ? "Run the search while signed in to this account to download the result."
+    : !currentAccess ? "Checking your profile and storage settings…"
+    : currentAccess.reason;
+  const preference = currentAccess?.preference;
+
+  async function downloadResult() {
+    if (saveReason || !preference || saveInProgress.current) return;
+    saveInProgress.current = true;
+    setSaving(true);
+    setSaveMessage("");
+    try {
+      const outcome = await saveResultsPdf(result.question, sectionNames.map((name) => ({
+        heading: name === "scripture" ? scriptureTitle : title(name),
+        text: texts[name],
+      })), preference);
+      if (outcome === "saved") setSaveMessage("PDF saved to the location you chose.");
+      if (outcome === "downloaded") setSaveMessage("Check your browser’s downloads for the PDF. You can move it from there.");
+      if (outcome === "cancelled") setSaveMessage("Save cancelled.");
+    } catch {
+      setSaveMessage("BTA couldn’t save the PDF. Try again or choose browser download settings.");
+    } finally {
+      saveInProgress.current = false;
+      setSaving(false);
+    }
+  }
   const stopAnd = (action: () => void) => { reader.stop(); action(); };
 
   return (
@@ -90,6 +161,19 @@ export default function IncrementalReader({
         {status === "pending" && <button className="bta-button" onClick={onStop}>Stop waiting</button>}
         <button className="bta-button" onClick={() => stopAnd(onEdit)}>Back to Home</button>
       </div>
+      {accountsEnabled && (
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 rounded bg-white px-2 py-1">
+          <button type="button" className="bta-button" disabled={!!saveReason || !preference || saving}
+            onClick={() => void downloadResult()} aria-describedby="save-results-help">
+            {saving ? "Saving PDF…" : "Save results"}
+          </button>
+          <p id="save-results-help" className="text-sm text-neutral-700">
+            {saveReason ?? "Download one searchable PDF. BTA does not keep a copy."}
+            {saveReason && <>{" "}<Link href="/stay-connected" className="text-blue-700 underline">Review account settings</Link></>}
+          </p>
+          {saveMessage && <p role="status" className="text-sm">{saveMessage}</p>}
+        </div>
+      )}
       <p role="status" aria-live="polite">{result.announcement}</p>
       {(result.code === "source_unavailable" || result.code === "edition_unverified") && onRetry &&
         <button className="bta-button" onClick={onRetry}>Retry</button>}
