@@ -62,6 +62,7 @@ class SessionRead(BaseModel):
 
 
 class StayConnectedProfile(BaseModel):
+    profile_confirmed: bool = False
     firstName: str = ""
     lastName: str = ""
     email: str = ""
@@ -80,6 +81,7 @@ LanguagePreference = Literal["default", "en", "es"]
 
 
 class SettingsRead(BaseModel):
+    storage_saved: bool = False
     onboarding_complete: bool = False
     language: LanguagePreference = "default"
     ai_mode: Literal["builtin", "own"] = "builtin"
@@ -218,6 +220,7 @@ def build_account_router(
         onboarding = await session.get(AccountSettingsOnboarding, user.id)
         return SettingsRead(
             onboarding_complete=onboarding is not None,
+            storage_saved=storage is not None,
             language=language.language if language else "default",
             ai_mode=settings.ai_mode if settings else "builtin",
             question_history=storage.question_history if storage else "none",
@@ -269,7 +272,9 @@ def build_account_router(
         await session.commit()
         return SettingsRead(
             ai_mode=settings.ai_mode, language=language,
-            onboarding_complete=onboarding is not None, **values,
+            onboarding_complete=onboarding is not None,
+            storage_saved=storage is not None or settings.question_history is not None or settings.result_download is not None,
+            **values,
         )
 
     @router.get("/stay-connected", response_model=StayConnectedProfile)
@@ -287,7 +292,7 @@ def build_account_router(
             raise HTTPException(503, "Stay Connected is unavailable.")
         verified_profile = profile.model_copy(update={"email": user.email})
         await save_profile(user, verified_profile)
-        return verified_profile
+        return verified_profile.model_copy(update={"profile_confirmed": True})
 
     @router.get("/sessions", response_model=list[SessionRead])
     async def list_sessions(

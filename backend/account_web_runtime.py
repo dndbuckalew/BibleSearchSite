@@ -224,11 +224,11 @@ def mount_web_accounts(
     async def read_profile(account):
         async with sessions() as session:
             profile = await session.get(WebProfile, str(account.id))
-            return StayConnectedProfile.model_validate(profile.details) if profile else StayConnectedProfile()
+            return StayConnectedProfile.model_validate({**profile.details, "profile_confirmed": True}) if profile else StayConnectedProfile()
 
     async def save_profile(account, profile):
         async with sessions() as session:
-            details = profile.model_dump(exclude={"email"})
+            details = profile.model_dump(exclude={"email", "profile_confirmed"})
             await session.execute(insert(WebProfile).values(account_id=str(account.id), details=details)
                 .on_conflict_do_update(index_elements=[WebProfile.account_id], set_={"details": details}))
             names = {

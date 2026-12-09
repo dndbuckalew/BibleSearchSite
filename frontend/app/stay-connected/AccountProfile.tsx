@@ -596,7 +596,7 @@ export default function AccountProfile({
           </fieldset>
         </SettingsSection>
         <SettingsSection title="Storage and downloads" open={openSetting === "Storage and downloads"} toggle={() => toggleSetting("Storage and downloads")}
-          hint="Choose whether to keep your question history. On this device means it stays on the device you’re using. If you use your own AI, you can also choose where to download results when downloads are available.">
+          hint="Choose whether to keep your question history. On this device means it stays on the device you’re using. Eligible results download as a PDF on your device.">
           <fieldset className="my-4 space-y-3 pt-3">
             <legend className="sr-only">Storage and downloads</legend>
             <label className="block font-medium" htmlFor="question-history">Question history</label>
@@ -606,19 +606,15 @@ export default function AccountProfile({
               <option value="device">On this device</option>
               <option disabled>Cloud storage — not yet available</option>
             </select>
-            {ai === "own" && (
-              <>
-                <label className="block font-medium" htmlFor="result-download">Result download location</label>
-                <select id="result-download" className={input} value={settings.result_download}
-                  onChange={(event) => updateSetting("result_download", event.target.value === "prompt" ? "prompt" : "downloads")}>
-                  <option value="downloads">Use this device’s Downloads folder</option>
-                  <option value="prompt">Choose a location when downloading</option>
-                </select>
-                <p className="text-sm text-neutral-600">The available locations depend on your device.</p>
-              </>
-            )}
-            <p>When downloads are available, eligible results will download as PDF files (.pdf).</p>
-            <p className="text-sm text-neutral-600">Preview: these settings save your preferences. History and result downloads are not active here.</p>
+            <label className="block font-medium" htmlFor="result-download">Result download location</label>
+            <select id="result-download" className={input} value={settings.result_download}
+              onChange={(event) => updateSetting("result_download", event.target.value === "prompt" ? "prompt" : "downloads")}>
+              <option value="downloads">Use browser download settings</option>
+              <option value="prompt">Choose a location when downloading</option>
+            </select>
+            <p className="text-sm text-neutral-600">If your browser offers a save dialog, choose any folder it shows. Otherwise, look in your browser’s downloads and move the file from there.</p>
+            <p>Eligible results download as one searchable PDF (.pdf). Saving this preference creates no file.</p>
+            <p className="text-sm text-neutral-600">BTA does not keep a copy of your downloaded PDF.</p>
           </fieldset>
         </SettingsSection>
         <button type="button" className={button} disabled={settingsBusy || busy} onClick={() => void updateSettings()}>

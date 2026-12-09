@@ -9,7 +9,7 @@ import { accountsEnabled, useAccountSession, type BtaSession } from "../componen
 import AccountProfile, { type ProfileSettings } from "./AccountProfile";
 import WorkspaceHome from "../components/WorkspaceHome";
 
-async function accountRequest(token: string, action: string, data?: Partial<AudienceFormData> | (ProfileSettings & { finish_onboarding: boolean })) {
+async function accountRequest(token: string, action: string, data?: Partial<AudienceFormData> | (Partial<ProfileSettings> & { finish_onboarding: boolean })) {
   const response = await fetch(accountApiUrl(`/accounts/${action}`)!, {
     method: data ? "PUT" : "GET",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -57,7 +57,7 @@ function ProfileContent({ session }: {
   return (
     <AccountProfile initial={data.profile} accountId={session.accountId} signupStore={session.signupStore} initialSettings={data.settings} startWithProfile={startWithProfile}
       skipSetup={async (settings) => {
-        const saved = await accountRequest(session.token, "settings", { ...settings, finish_onboarding: true });
+        const saved = await accountRequest(session.token, "settings", { ai_mode: settings.ai_mode, finish_onboarding: true });
         if (!saved.onboarding_complete) throw new Error("Setup was not completed.");
         router.push("/");
       }}

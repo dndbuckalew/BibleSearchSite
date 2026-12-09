@@ -173,6 +173,7 @@ export default function WhyPage() {
         } else if (event.event === 'complete') {
           const complete = event.success && sectionNames.every(section => view.ready.includes(section));
           publish({ status: complete ? 'complete' : 'partial', escalation: event.escalation,
+            readerFundingAccountId: complete && event.ai_funding === "reader-funded" ? session?.accountId : undefined,
             announcement: event.escalation ? 'Support information is available.'
               : complete ? 'Response complete. Scripture references are ready to explore.'
               : 'The response is incomplete. Sections already available are still readable.' });
@@ -206,7 +207,7 @@ export default function WhyPage() {
     void start(question);
   };
 
-  if (result) return <IncrementalReader result={result} restoreFocus={restoreFocus} onEdit={edit}
+  if (result) return <IncrementalReader result={result} session={session} restoreFocus={restoreFocus} onEdit={edit}
     onStop={() => {
       abandon();
       setResult({ ...result, status: 'interrupted',
