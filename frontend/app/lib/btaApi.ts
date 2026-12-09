@@ -37,6 +37,7 @@ const API_BASE = API_BASE_RAW.replace(/\/$/, "");
  * Run a reflection query against the backend
  */
 const readerUrl = (path: string) =>
+  process.env.NEXT_PUBLIC_BTA_SAME_ORIGIN_API === "1" ? "/bta-api" + path :
   process.env.NEXT_PUBLIC_BTA_STAGE_WEB_PROXY === "1" ? accountApiUrl(path)! : API_BASE + path;
 
 export async function runReflection(request: ReflectionRequest) {

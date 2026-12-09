@@ -30,6 +30,15 @@ jobs:
           mkdir -p data
           aws s3 cp --only-show-errors "$ARTIFACT_URI" data/scripture.sqlite
       - uses: superfly/flyctl-actions/setup-flyctl@master
-      - run: flyctl deploy --remote-only
+      - name: Deploy to the single account-serving machine
+        run: |
+          set -euo pipefail
+          machines="$(flyctl machine list -a biblesearchsite --json)"
+          machine="$(jq -er '
+            map(select(.config.metadata.fly_process_group == "app" and .cordoned == false))
+            | if length == 1 and .[0].state == "started" then .[0].id
+              else error("Expected exactly one started, uncordoned app machine") end
+          ' <<< "$machines")"
+          flyctl deploy --remote-only --ha=false --only-machines "$machine" --yes
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
