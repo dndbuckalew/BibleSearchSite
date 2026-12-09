@@ -27,12 +27,16 @@ export default function WhyPage() {
     setQueryCount(count);
   }
 }, []);
-  const { session, draftQuestion, setDraftQuestion } = useAccountSession();
+  const { session } = useAccountSession();
   const [needsAccount, setNeedsAccount] = useState(false);
-  const [restoredDraft] = useState(draftQuestion);
-  const [question, setQuestion] = useState(restoredDraft);
-  // Consume only the draft this page mounted with. A new draft belongs to the return trip.
-  useEffect(() => { if (restoredDraft) setDraftQuestion(""); }, [restoredDraft, setDraftQuestion]);
+  const [question, setQuestion] = useState("");
+  const sessionToken = session?.token;
+  useEffect(() => {
+    if (sessionToken) {
+      setQuestion("");
+      setNeedsAccount(false);
+    }
+  }, [sessionToken]);
   const speech = useQuestionSpeech((text) => {
     setQuestion((previous) => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + text);
   });
@@ -245,8 +249,8 @@ export default function WhyPage() {
   {needsAccount && (
     <div className="space-y-2 rounded bg-blue-50 p-3">
       <p role="status">A BTA account is required to explore Scripture. Sign in or create a free BTA account to continue.</p>
-      <Link className="bta-button" href="/sign-in?return=search" onClick={() => setDraftQuestion(question)}>Sign in</Link>
-      <Link className="bta-button" href="/sign-in?mode=signup&return=search" onClick={() => setDraftQuestion(question)}>Sign up</Link>
+      <Link className="bta-button" href="/sign-in?return=search">Sign in</Link>
+      <Link className="bta-button" href="/sign-in?mode=signup&return=search">Sign up</Link>
     </div>
   )}
   

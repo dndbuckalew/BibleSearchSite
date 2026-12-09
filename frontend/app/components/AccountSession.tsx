@@ -12,8 +12,6 @@ export const readerSessionRequired = publicWebAccounts || process.env.NEXT_PUBLI
 export type BtaSession = { token: string; accountId: string; email: string; signupStore: string; remainingSeconds?: number };
 
 const SessionContext = createContext<{
-  draftQuestion: string;
-  setDraftQuestion: (question: string) => void;
   session: BtaSession | null;
   setSession: (session: BtaSession | null) => void;
 } | null>(null);
@@ -86,7 +84,6 @@ function SubscriberInactivity({ token, onExpire, remainingSeconds = 1800 }: { to
 
 export function AccountSessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<BtaSession | null>(null);
-  const [draftQuestion, setDraftQuestion] = useState("");
   const expire = useCallback(() => setSession(null), []);
   useEffect(() => {
     if (!publicWebAccounts) return;
@@ -110,7 +107,7 @@ export function AccountSessionProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, []);
   return (
-    <SessionContext.Provider value={{ session, setSession, draftQuestion, setDraftQuestion }}>
+    <SessionContext.Provider value={{ session, setSession }}>
       {session && (session.email === "subscriber-preview@example.com" || session.signupStore === "Web") && (
         <SubscriberInactivity key={session.token} token={session.token} remainingSeconds={session.remainingSeconds} onExpire={expire} />
       )}
