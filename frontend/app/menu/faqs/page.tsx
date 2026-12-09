@@ -57,7 +57,7 @@ const faqSections = [
   {
     title: "Storage and downloads",
     questions: [
-      ["Why is Save results unavailable?", "Open Your BTA Account and select Save profile. Then open System Settings, choose a download preference under Storage and downloads, and select Save settings. Saving eligible results to an outside location requires your own AI. Downloads are unavailable in the local preview."],
+      ["Why is Save results unavailable?", "Open Your BTA Account and select Save profile. Then open System Settings, choose a download preference under Storage and downloads, and select Save settings. You can download completed results as PDF files with either AI option."],
       ["Where can I keep my question history?", "Open Storage and downloads under System Settings. Choose On this device and save your settings to set your preference. Question history starts off. The local preview saves the preference only."],
     ],
   },

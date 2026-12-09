@@ -92,7 +92,7 @@ export type StreamData = {
 };
 export type StreamEvent =
   | { event: "section"; section: SectionName; data: StreamData; success: boolean }
-  | { event: "complete"; success: boolean; escalation?: string; ai_funding?: "builtin" | "reader-funded" }
+  | { event: "complete"; success: boolean; escalation?: string }
   | { event: "failure"; section: SectionName; code: string };
 
 export async function scriptureOptions(signal: AbortSignal): Promise<{default: string; options: ScriptureOption[]}> {

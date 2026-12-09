@@ -410,7 +410,7 @@ export default function AccountProfile({
           </h3>
           {startWithProfile && <p>Start by adding your first and last name in User Profile. Your verified email is already filled in.</p>}
           <p><strong>Use BTA right away.</strong> You can ask Scripture questions and read answers using BTA’s built-in AI, default language, and default voice.</p>
-          <p><strong>What needs setup.</strong> To connect your own AI, save question history on this device, or choose where eligible downloads go, review System Settings. BTA starts with question history off. Saving results to an outside location requires your own AI.</p>
+          <p><strong>What needs setup.</strong> To connect your own AI, save question history on this device, or choose where eligible downloads go, review System Settings. BTA starts with question history off.</p>
           <p>You can skip now and return to Your BTA Account anytime to review your profile or change settings.</p>
           <aside className="rounded bg-white p-3" aria-label="Privacy Notice">
             <PrivacyNotice />
@@ -535,8 +535,8 @@ export default function AccountProfile({
               onChange={() => updateSetting("ai_mode", "own")} />Use my own AI</label>
           </fieldset>
           <p className="my-3">{ai === "own"
-            ? "When provider connections are available, you can connect your AI and choose an outside save location."
-            : "Results generated with built-in ChatGPT have no outside save option."}</p>
+            ? "When provider connections are available, you can connect your own AI here."
+            : "BTA’s built-in AI is ready to use."}</p>
           {ai === "own" && (
             <details className="my-4" open>
               <ProfileSummary>AI connection</ProfileSummary>

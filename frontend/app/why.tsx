@@ -173,7 +173,7 @@ export default function WhyPage() {
         } else if (event.event === 'complete') {
           const complete = event.success && sectionNames.every(section => view.ready.includes(section));
           publish({ status: complete ? 'complete' : 'partial', escalation: event.escalation,
-            readerFundingAccountId: complete && event.ai_funding === "reader-funded" ? session?.accountId : undefined,
+            accountId: session?.accountId,
             announcement: event.escalation ? 'Support information is available.'
               : complete ? 'Response complete. Scripture references are ready to explore.'
               : 'The response is incomplete. Sections already available are still readable.' });

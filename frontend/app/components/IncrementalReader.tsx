@@ -36,7 +36,7 @@ export type ActiveResult = {
   code?: string;
   escalation?: string;
   announcement: string;
-  readerFundingAccountId?: string;
+  accountId?: string;
 };
 
 export default function IncrementalReader({
@@ -83,7 +83,7 @@ export default function IncrementalReader({
   };
   const complete = status === "complete";
   const eligibleToken = complete && !result.escalation && session &&
-    result.readerFundingAccountId === session.accountId ? session.token : undefined;
+    result.accountId === session.accountId ? session.token : undefined;
   const [access, setAccess] = useState<{
     token: string; resultId: number; reason?: string; preference?: DownloadPreference;
   }>();
@@ -122,7 +122,7 @@ export default function IncrementalReader({
   const currentAccess = access?.token === eligibleToken && access?.resultId === result.id ? access : undefined;
   const saveReason = !session ? "Sign in to save eligible results."
     : !complete || result.escalation ? "Only complete results can be downloaded."
-    : !eligibleToken ? "This result was not generated with your connected AI. Changing AI settings won’t unlock this result."
+    : !eligibleToken ? "Run the search while signed in to this account to download the result."
     : !currentAccess ? "Checking your profile and storage settings…"
     : currentAccess.reason;
   const preference = currentAccess?.preference;
