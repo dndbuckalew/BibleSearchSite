@@ -10,6 +10,7 @@ from email.message import EmailMessage
 from hmac import compare_digest, digest
 from pathlib import Path
 from secrets import randbelow, token_urlsafe
+from time import monotonic
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr, Field
@@ -115,7 +116,7 @@ def smtp_sender_from_environment(*, account_notices=False):
 
 def mount_web_accounts(
     app: FastAPI, *, sessions, secret: bytes, send_code, origin: str, signup_queued=None,
-    reviewer_ids: frozenset[UUID] = frozenset(),
+    reviewer_ids: frozenset[UUID] = frozenset(), signup_enabled: bool = True,
 ):
     if len(secret) < 32:
         raise ValueError("Web account verification requires a strong secret.")
@@ -137,6 +138,8 @@ def mount_web_accounts(
         now = utc_now()
         code = f"{randbelow(1_000_000):06d}"
         generic = {"message": "If this address is eligible, BTA will email a code."}
+        if body.mode == "signup" and not signup_enabled:
+            raise HTTPException(503, "Web signup is temporarily unavailable.")
         async with sessions() as session:
             account = await lookup(session, email)
             if account is not None and (not account.is_active or account.is_superuser):
@@ -165,6 +168,8 @@ def mount_web_accounts(
         require_origin(request)
         email = body.email.strip().casefold()
         now = utc_now()
+        if body.mode == "signup" and not signup_enabled:
+            raise HTTPException(503, "Web signup is temporarily unavailable.")
         cutoff = now - timedelta(minutes=10)
         async with sessions() as session:
             code = (await session.execute(
@@ -380,6 +385,12 @@ def mount_configured_web_accounts(app: FastAPI):
     db = Path(os.environ["BTA_WEB_ACCOUNT_DB"])
     if not db.is_absolute() or not db.parent.is_dir() or db.is_symlink():
         raise ValueError("Web accounts require a configured persistent SQLite path.")
+    production = os.getenv("FLY_APP_NAME") == "biblesearchsite"
+    if os.getenv("BTA_WEB_REQUIRE_VOLUME", "1" if production else "0") == "1" and not db.parent.is_mount():
+        raise ValueError("Web accounts require a mounted Fly volume.")
+    default_enabled = "0" if production else "1"
+    signup_enabled = os.getenv("BTA_WEB_SIGNUP_ENABLED", default_enabled) == "1"
+    delivery_enabled = os.getenv("BTA_WEB_OUTBOX_DELIVERY_ENABLED", default_enabled) == "1"
     sender = smtp_sender_from_environment()
     notice_sender = smtp_sender_from_environment(account_notices=True)
     review_inbox = os.environ.get("BTA_WEB_REVIEW_INBOX", "info@bibleta.com")
@@ -400,7 +411,17 @@ def mount_configured_web_accounts(app: FastAPI):
     signup_ready = asyncio.Event()
     logger = logging.getLogger(__name__)
 
+    last_worker_pass: float | None = None
+
+    @app.get("/health/accounts", include_in_schema=False)
+    async def account_health(response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        if last_worker_pass is None or monotonic() - last_worker_pass > 180:
+            return Response(status_code=503, headers={"Cache-Control": "no-store"})
+        return {"status": "ok"}
+
     async def sync_loop():
+        nonlocal last_worker_pass
         while True:
             signup_ready.clear()
             try:
@@ -408,9 +429,11 @@ def mount_configured_web_accounts(app: FastAPI):
                     now = utc_now()
                     await suspend_expired_registrations(session, now)
                     await queue_web_trial_reminders(session, now)
-                await deliver_verified_signups(sessions, hubspot, {"web": web_value})
-                await deliver_contact_updates(sessions, hubspot)
-                await deliver_web_registration_notices(sessions, notice_sender, review_inbox, now)
+                if delivery_enabled:
+                    await deliver_verified_signups(sessions, hubspot, {"web": web_value})
+                    await deliver_contact_updates(sessions, hubspot)
+                    await deliver_web_registration_notices(sessions, notice_sender, review_inbox, now)
+                last_worker_pass = monotonic()
             except SQLAlchemyError:
                 logger.warning("Verified signup sync pass failed: database error")
             try:
@@ -436,5 +459,6 @@ def mount_configured_web_accounts(app: FastAPI):
     app.router.lifespan_context = account_lifespan
     mount_web_accounts(
         app, sessions=sessions, secret=os.environ["BTA_WEB_CODE_SECRET"].encode(),
-        send_code=sender, origin=os.environ["BTA_WEB_ORIGIN"], signup_queued=signup_ready.set, reviewer_ids=reviewer_ids,
+        send_code=sender, origin=os.environ["BTA_WEB_ORIGIN"], signup_queued=signup_ready.set,
+        reviewer_ids=reviewer_ids, signup_enabled=signup_enabled,
     )

@@ -77,7 +77,8 @@ elif os.getenv("BTA_PUBLIC_WEB_ACCOUNTS") == "1":
         mount_stage_web_gateway(app)
 
 reader_dependencies = []
-if os.getenv("BTA_REQUIRE_READER_SESSION") == "1" or os.getenv("BTA_PUBLIC_WEB_ACCOUNTS") == "1":
+default_reader_gate = "0" if os.getenv("FLY_APP_NAME") == "biblesearchsite" else os.getenv("BTA_PUBLIC_WEB_ACCOUNTS", "0")
+if os.getenv("BTA_REQUIRE_READER_SESSION", default_reader_gate) == "1":
     dependency = getattr(app.state, "require_reader_session", None)
     if dependency is None:
         raise RuntimeError("Scripture session enforcement requires an account runtime.")
