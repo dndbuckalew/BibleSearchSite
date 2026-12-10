@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {prepareScriptureQuestion: prepare} = require('../app/lib/prepareScriptureQuestion.ts');
+const {prepareScriptureQuestion: prepare, formatDictatedReference} = require('../app/lib/prepareScriptureQuestion.ts');
 
 test('spoken Scripture formatting preserves explicit boundaries', () => {
   for (const [input, expected] of [
@@ -16,4 +16,14 @@ test('compact references reach the server for validation', () => {
   for (const input of ['John 316','John, 316','john316 through 18','John 3:16','1 John 4:7','Psalm 150','What does John say about love?','What happened in 2020?']) {
     assert.deepEqual(prepare(input), {lookup: input});
   }
+});
+
+test('dictation displays only a unique, validated compact reference', () => {
+  const books = { John: { 2: 25, 3: 36, 21: 25 }, Psalm: { 150: 6 } };
+  assert.equal(formatDictatedReference('John, 316', books), 'John 3:16');
+  assert.equal(formatDictatedReference('john316 through 18', books), 'John 3:16-18');
+  for (const input of ['John 216', 'john316 through 15', 'Psalm 150', '316', 'What does God say about love?']) {
+    assert.equal(formatDictatedReference(input, books), input);
+  }
+  assert.equal(formatDictatedReference('John, 316'), 'John, 316');
 });

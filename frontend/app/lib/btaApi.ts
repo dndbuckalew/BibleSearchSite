@@ -1,4 +1,5 @@
 import { accountApiUrl } from "./accountApi";
+import type { ReferenceChapters } from './prepareScriptureQuestion';
 
 export type ReflectionRequest = {
   question: string;
@@ -96,7 +97,13 @@ export type StreamEvent =
   | { event: "complete"; success: boolean; escalation?: string }
   | { event: "failure"; section: SectionName; code: string };
 
-export async function scriptureOptions(signal: AbortSignal): Promise<{default: string; options: ScriptureOption[]}> {
+export type ScriptureCatalog = {
+  default: string;
+  options: ScriptureOption[];
+  reference_chapters?: ReferenceChapters;
+};
+
+export async function scriptureOptions(signal: AbortSignal): Promise<ScriptureCatalog> {
   const response = await fetch(readerUrl("/api/scripture/options"), { signal });
   if (!response.ok) throw new Error("Translation options unavailable.");
   return response.json();

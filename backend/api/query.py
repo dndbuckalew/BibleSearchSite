@@ -111,7 +111,7 @@ def options_query():
 # ------------------------------------------------------------
 @router.get("/api/scripture/options")
 def scripture_options():
-    return catalog()
+    return {**catalog(), "reference_chapters": BIBLE_CHAPTER_VERSE_COUNT}
 
 
 @router.post("/api/query", response_model=QueryDecision)

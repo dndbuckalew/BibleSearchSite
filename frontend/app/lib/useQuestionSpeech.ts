@@ -20,7 +20,7 @@ type SpeechWindow = Window & {
   webkitSpeechRecognition?: new () => Recognition;
 };
 
-export function useQuestionSpeech(appendText: (text: string) => void) {
+export function useQuestionSpeech(appendText: (text: string) => void, onComplete?: () => void) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'listening' | 'stopping'>('idle');
   const [status, setStatus] = useState('');
@@ -31,6 +31,8 @@ export function useQuestionSpeech(appendText: (text: string) => void) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const append = useRef(appendText);
   append.current = appendText;
+  const complete = useRef(onComplete);
+  complete.current = onComplete;
 
   function release() {
     if (timer.current) clearTimeout(timer.current);
@@ -104,6 +106,7 @@ export function useQuestionSpeech(appendText: (text: string) => void) {
     }
     const handled = new Set<number>();
     let started = false;
+    let receivedText = false;
     stopRequested.current = false;
     try {
       const recognition = new Constructor();
@@ -136,7 +139,10 @@ export function useQuestionSpeech(appendText: (text: string) => void) {
           if (!result.isFinal || handled.has(i)) continue;
           handled.add(i);
           const text = result[0].transcript.trim();
-          if (text) append.current(text);
+          if (text) {
+            receivedText = true;
+            append.current(text);
+          }
         }
       };
       recognition.onerror = ({ error }) => {
@@ -163,6 +169,7 @@ export function useQuestionSpeech(appendText: (text: string) => void) {
           setStatus('Voice input could not start. Open Microphone Setup for help.');
           return;
         }
+        if (receivedText) complete.current?.();
         setStatus('Voice input ended. Review your question or select the microphone to speak again.');
       };
       setPhase('starting');

@@ -40,3 +40,34 @@ export function prepareScriptureQuestion(original: string) {
   }
   return { lookup: original };
 }
+
+export type ReferenceChapters = Record<string, Record<string, number>>;
+
+const dictatedCompactReference = /^((?:[1-3]\s*)?\p{L}+(?:\s+\p{L}+)*)\s*,?\s*([0-9]{3,})(?:\s+through\s+([0-9]{1,3}))?[.!?,;]*$/iu;
+
+export function formatDictatedReference(question: string, books?: ReferenceChapters): string {
+  const match = dictatedCompactReference.exec(question.trim());
+  if (!match || !books) return question;
+
+  const [, spokenBook, spokenDigits, spokenEnd] = match;
+  const digits = spokenDigits.replace(/^0+/, '');
+  const end = spokenEnd === undefined ? undefined : Number(spokenEnd);
+  if (end === undefined && Number(digits) <= 150) return question;
+
+  const bookText = spokenBook.replace(/\s+/g, ' ').toLowerCase();
+  const book = Object.keys(books).find(name => name.toLowerCase() === bookText);
+  if (!book) return question;
+
+  const valid: string[] = [];
+  for (let boundary = 1; boundary <= 3 && boundary < digits.length; boundary++) {
+    const chapter = digits.slice(0, boundary);
+    const verseText = digits.slice(boundary);
+    if (verseText.length > 3 || verseText.startsWith('0')) continue;
+    const verse = Number(verseText);
+    const lastVerse = end ?? verse;
+    if (verse <= lastVerse && lastVerse <= books[book][chapter]) {
+      valid.push(book + ' ' + chapter + ':' + verse + (end === undefined ? '' : '-' + end));
+    }
+  }
+  return valid.length === 1 ? valid[0] : question;
+}
