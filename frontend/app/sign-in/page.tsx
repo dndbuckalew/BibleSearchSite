@@ -179,7 +179,7 @@ export default function SignInPage() {
         <>
           {(showDemoProfile || publicWebAccounts) && (
             <section className="space-y-4" aria-labelledby="email-code-preview">
-              <h3 id="email-code-preview" className="font-semibold">Sign in with an email code</h3>
+              <h3 id="email-code-preview" className="font-semibold">{publicWebAccounts && mode === "signup" ? "Sign up with an email code" : "Sign in with an email code"}</h3>
               {showDemoProfile && <p className="text-sm text-neutral-700">Local preview. Use the sample email and code shown below. This preview sends no emails.</p>}
               {codeRequested ? (
                 <form key={previewCode || email} className="grid gap-4" onSubmit={verifyPreviewCode}>
@@ -219,6 +219,19 @@ export default function SignInPage() {
                   </label>
                   <button type="submit" className="rounded bg-blue-700 p-3 text-white" disabled={busy}>Continue</button>
                 </form>
+              )}
+              {publicWebAccounts && (
+                <p className="text-sm text-neutral-700">
+                  {mode === "signin" ? "New to BTA? " : "Already have a BTA account? "}
+                  <button type="button" className="text-blue-700 underline" disabled={busy} onClick={() => {
+                    setMode(mode === "signin" ? "signup" : "signin");
+                    setCodeRequested(false);
+                    setError("");
+                    setMessage("");
+                  }}>
+                    {mode === "signin" ? "Sign up" : "Sign in"}
+                  </button>
+                </p>
               )}
               {showDemoProfile && <button type="button" className="text-blue-700 underline" disabled={busy} onClick={openDemoProfile}>Open separate Admin demo</button>}
             </section>
