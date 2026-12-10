@@ -4,6 +4,8 @@ const {prepareScriptureQuestion: prepare, formatDictatedReference} = require('..
 
 test('spoken Scripture formatting preserves explicit boundaries', () => {
   for (const [input, expected] of [
+    ['John Chapter 3', 'John 3'],
+    ['John chapter three.', 'John 3'],
     ['John, chapter 3, verse 16.', 'John 3:16'],
     ['John chapter three verse sixteen', 'John 3:16'],
     ['JOHN CHAPTER THREE, VERSE THIRTY-SIX!', 'JOHN 3:36'],
@@ -20,9 +22,11 @@ test('compact references reach the server for validation', () => {
 
 test('dictation displays only a unique, validated compact reference', () => {
   const books = { John: { 2: 25, 3: 36, 21: 25 }, Psalm: { 150: 6 } };
+  assert.equal(formatDictatedReference('John Chapter 3', books), 'John 3');
+  assert.equal(formatDictatedReference('John Chapter 3 verse 16', books), 'John 3:16');
   assert.equal(formatDictatedReference('John, 316', books), 'John 3:16');
   assert.equal(formatDictatedReference('john316 through 18', books), 'John 3:16-18');
-  for (const input of ['John 216', 'john316 through 15', 'Psalm 150', '316', 'What does God say about love?']) {
+  for (const input of ['John 216', 'john316 through 15', 'Psalm 150', '316', 'What does God say about love?', 'What does John chapter 3 mean?']) {
     assert.equal(formatDictatedReference(input, books), input);
   }
   assert.equal(formatDictatedReference('John, 316'), 'John, 316');

@@ -1,7 +1,7 @@
 // Normalize Scripture input before submitting a lookup.
 const book = '(?:[1-3]\\s*)?\\p{L}[\\p{L}\\p{M}]*(?:[ .]+\\p{L}[\\p{L}\\p{M}]*)*';
 const spokenReference = new RegExp(
-  '^(' + book + ')[\\s,.:;]+chapter[\\s,.:;]+(\\d+|[a-z -]+?)[\\s,.:;]+verse[\\s,.:;]+(\\d+|[a-z -]+?)[\\s.!?,;]*$',
+  '^(' + book + ')[\\s,.:;]+chapter[\\s,.:;]+(\\d+|[a-z -]+?)(?:[\\s,.:;]+verse[\\s,.:;]+(\\d+|[a-z -]+?))?[\\s.!?,;]*$',
   'iu',
 );
 const smallNumbers = ' one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
@@ -35,7 +35,8 @@ export function prepareScriptureQuestion(original: string) {
   if (spoken) {
     const [, name, chapterWords, verseWords] = spoken;
     const chapter = spokenNumber(chapterWords);
-    const verse = spokenNumber(verseWords);
+    if (chapter && verseWords === undefined) return { lookup: name + ' ' + chapter };
+    const verse = verseWords === undefined ? undefined : spokenNumber(verseWords);
     if (chapter && verse) return { lookup: name + ' ' + chapter + ':' + verse };
   }
   return { lookup: original };
@@ -46,6 +47,9 @@ export type ReferenceChapters = Record<string, Record<string, number>>;
 const dictatedCompactReference = /^((?:[1-3]\s*)?\p{L}+(?:\s+\p{L}+)*)\s*,?\s*([0-9]{3,})(?:\s+through\s+([0-9]{1,3}))?[.!?,;]*$/iu;
 
 export function formatDictatedReference(question: string, books?: ReferenceChapters): string {
+  const spoken = prepareScriptureQuestion(question).lookup;
+  if (spoken !== question) return spoken;
+
   const match = dictatedCompactReference.exec(question.trim());
   if (!match || !books) return question;
 
