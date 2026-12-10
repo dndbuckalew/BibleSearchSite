@@ -358,14 +358,7 @@ export default function WhyPage() {
             </button>
           )}
           <div id="question-speech-status" role="status" aria-live="polite">
-            {speech.needsSetup ? (
-              <>
-                <h3 className="font-medium">{speech.issue === 'network' ? 'Voice input could not connect' : 'Microphone is unavailable'}</h3>
-                <p>{speech.issue === 'network'
-                  ? speech.status
-                  : 'BTA cannot access your microphone right now. Select Microphone Setup for help, or type your question instead.'}</p>
-              </>
-            ) : speech.status}
+            {speech.status}
           </div>
           {speech.needsSetup && (
             <div className="flex flex-wrap items-center gap-2">
