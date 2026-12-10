@@ -4,7 +4,6 @@ const spokenReference = new RegExp(
   '^(' + book + ')[\\s,.:;]+chapter[\\s,.:;]+(\\d+|[a-z -]+?)[\\s,.:;]+verse[\\s,.:;]+(\\d+|[a-z -]+?)[\\s.!?,;]*$',
   'iu',
 );
-const compactReference = /^(?:[1-3]\s*)?\p{L}[\p{L}\p{M}]*\s+(\d{3,})[.!?,;]*$/u;
 const smallNumbers = ' one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const tens = '  twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
 
@@ -39,8 +38,5 @@ export function prepareScriptureQuestion(original: string) {
     const verse = spokenNumber(verseWords);
     if (chapter && verse) return { lookup: name + ' ' + chapter + ':' + verse };
   }
-  const compact = compactReference.exec(question);
-  // No chapter in the approved catalog exceeds Psalm 150.
-  if (compact && Number(compact[1]) > 150) return { needsChapterAndVerse: true } as const;
   return { lookup: original };
 }

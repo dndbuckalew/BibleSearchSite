@@ -130,11 +130,6 @@ export default function WhyPage() {
       let accepted = retry;
       if (!accepted) {
         const prepared = prepareScriptureQuestion(text);
-        if (prepared.needsChapterAndVerse) {
-          publish({ status: 'failed', failed: ['scripture'], announcement:
-            'Enter the chapter and verse with a colon, for example John 3:16.' });
-          return;
-        }
         const decision: DecisionResponse = await runReflection({
           question: prepared.lookup, sessionToken: session?.token, scripture_option: parent ? undefined : selection,
           parent_execution: parent, want_commentary: true, signal,
