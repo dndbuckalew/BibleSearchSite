@@ -15,7 +15,7 @@ MAX_REDIRECTS = 3
 
 _COMPACT_REFERENCE = re.compile(
     r"(?P<book>(?:[1-3]\s*)?[^\W\d_]+(?:\s+[^\W\d_]+)*)"
-    r"(?P<gap>\s*)(?P<digits>[0-9]{3,})"
+    r"(?P<gap>\s*,?\s*)(?P<digits>[0-9]{3,})"
     r"(?:\s+through\s+(?P<end>[0-9]{1,3}))?[.!?,;]*",
     re.IGNORECASE,
 )
@@ -38,7 +38,7 @@ def normalize_compact_reference(question: str) -> str | None:
     book = _CANONICAL_BOOKS.get(book_text.casefold())
     if book is None:
         # Preserve the old clarification for spaced, single-word book candidates.
-        if end is None and match["gap"] and re.fullmatch(r"(?:[1-3]\s*)?[^\W\d_]+", book_text):
+        if end is None and match["gap"].isspace() and re.fullmatch(r"(?:[1-3]\s*)?[^\W\d_]+", book_text):
             return None
         return question
 

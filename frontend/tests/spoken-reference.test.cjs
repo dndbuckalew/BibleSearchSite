@@ -13,7 +13,7 @@ test('spoken Scripture formatting preserves explicit boundaries', () => {
 });
 
 test('compact references reach the server for validation', () => {
-  for (const input of ['John 316','john316 through 18','John 3:16','1 John 4:7','Psalm 150','What does John say about love?','What happened in 2020?']) {
+  for (const input of ['John 316','John, 316','john316 through 18','John 3:16','1 John 4:7','Psalm 150','What does John say about love?','What happened in 2020?']) {
     assert.deepEqual(prepare(input), {lookup: input});
   }
 });

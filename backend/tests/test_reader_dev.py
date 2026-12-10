@@ -57,6 +57,7 @@ class ReaderContractTests(unittest.TestCase):
     def test_compact_dictation_is_bound_as_a_unique_scripture_reference(self):
         for original, expected in (
             ("John 316", "John 3:16"),
+            ("John, 316", "John 3:16"),
             ("john316 through 18", "John 3:16-18"),
             ("John 3:16-18", "John 3:16-18"),
             ("Psalm 150", "Psalm 150"),
@@ -87,6 +88,7 @@ class ReaderContractTests(unittest.TestCase):
                 self.assertTrue(result.scripture_provenance["dataset_revision"])
             for question, expected in (
                 ("John 316", ["John 3:16"]),
+                ("John, 316", ["John 3:16"]),
                 ("john316 through 18", ["John 3:16", "John 3:17", "John 3:18"]),
             ):
                 result = get_results(ResultsRequest(execution_payload=accept(question)))
