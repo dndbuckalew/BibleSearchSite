@@ -1,7 +1,7 @@
 // Normalize Scripture input before submitting a lookup.
 const book = '(?:[1-3]\\s*)?\\p{L}[\\p{L}\\p{M}]*(?:[ .]+\\p{L}[\\p{L}\\p{M}]*)*';
 const spokenReference = new RegExp(
-  '^(' + book + ')[\\s,.:;]+chapter[\\s,.:;]+(\\d+|[a-z -]+?)(?:[\\s,.:;]+verse[\\s,.:;]+(\\d+|[a-z -]+?))?[\\s.!?,;]*$',
+  '^(' + book + ')[\\s,.:;]+chapter[\\s,.:;]+(\\d+|[a-z -]+?)(?:[\\s,.:;]+verses?[\\s,.:;]+(\\d+|[a-z -]+?)(?:\\s+(?:through|to)\\s*(\\d+|[a-z -]+?))?)?[\\s.!?,;]*$',
   'iu',
 );
 const smallNumbers = ' one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
@@ -33,11 +33,16 @@ export function prepareScriptureQuestion(original: string) {
   const question = original.trim();
   const spoken = spokenReference.exec(question);
   if (spoken) {
-    const [, name, chapterWords, verseWords] = spoken;
+    const [, name, chapterWords, verseWords, endWords] = spoken;
     const chapter = spokenNumber(chapterWords);
     if (chapter && verseWords === undefined) return { lookup: name + ' ' + chapter };
     const verse = verseWords === undefined ? undefined : spokenNumber(verseWords);
-    if (chapter && verse) return { lookup: name + ' ' + chapter + ':' + verse };
+    if (chapter && verse) {
+      const start = name + ' ' + chapter + ':' + verse;
+      if (endWords === undefined) return { lookup: start };
+      const end = spokenNumber(endWords);
+      if (end && Number(end) >= Number(verse)) return { lookup: start + '-' + end };
+    }
   }
   return { lookup: original };
 }
