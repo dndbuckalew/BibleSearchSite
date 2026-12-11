@@ -54,6 +54,28 @@ class ReaderContractTests(unittest.TestCase):
         self.enterContext(patch("backend.services.ai_reflection_service.generate_ai_reflection",
                                 return_value="Reflection fixture."))
 
+    def test_compact_dictation_is_bound_as_a_unique_scripture_reference(self):
+        for original, expected in (
+            ("John 316", "John 3:16"),
+            ("John, 316", "John 3:16"),
+            ("john316 through 18", "John 3:16-18"),
+            ("John 3:16-18", "John 3:16-18"),
+            ("Psalm 150", "Psalm 150"),
+            ("316", "316"),
+            ("Jon 3:16", "Jon 3:16"),
+            ("Paslm 23", "Paslm 23"),
+            ("What does God say about Love?", "What does God say about Love?"),
+        ):
+            with self.subTest(original=original):
+                self.assertEqual(verify(accept(original))["question"], expected)
+
+        for original in ("John 216", "john316 through 15"):
+            with self.subTest(original=original):
+                decision = handle_query(QueryRequest(question=original))
+                self.assertEqual(decision.decision, "REDIRECT")
+                self.assertIn("with a colon", decision.message)
+                self.assertIsNone(decision.execution_payload)
+
     def test_real_local_default_explicit_and_missing(self):
         if not (os.getenv("BTA_SCRIPTURE_SQLITE_PATH") or os.getenv("BTA_DEV_KJV_OSIS")):
             self.skipTest("Configure a verified local Scripture source")
@@ -64,6 +86,13 @@ class ReaderContractTests(unittest.TestCase):
                 self.assertEqual(" ".join(result.verses[0].text.split()), KJV)
                 self.assertEqual(result.scripture_provenance["source_label"], "Local KJV dataset")
                 self.assertTrue(result.scripture_provenance["dataset_revision"])
+            for question, expected in (
+                ("John 316", ["John 3:16"]),
+                ("John, 316", ["John 3:16"]),
+                ("john316 through 18", ["John 3:16", "John 3:17", "John 3:18"]),
+            ):
+                result = get_results(ResultsRequest(execution_payload=accept(question)))
+                self.assertEqual([verse.reference for verse in result.verses], expected)
             events = list(stream_results(verify(accept("John 3:999"))))
             self.assertEqual(json.loads(events[-1])["code"], "missing_passage")
         remote.assert_not_called()

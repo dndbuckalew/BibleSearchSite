@@ -4,12 +4,12 @@ import { useEffect, useState, useRef } from 'react';
 import Link from "next/link";
 import { readerSessionRequired, useAccountSession } from "./components/AccountSession";
 import { resultEvents, runReflection, scriptureOptions } from './lib/btaApi';
-import type { Execution, ScriptureOption } from './lib/btaApi';
+import type { Execution, ScriptureCatalog } from './lib/btaApi';
 import IncrementalReader, { sectionNames } from './components/IncrementalReader';
 import type { ActiveResult } from './components/IncrementalReader';
 import { getQueryCount } from "./lib/btaApi";
 import AudiencePrompt from "./components/audience/AudiencePrompt";
-import { prepareScriptureQuestion } from './lib/prepareScriptureQuestion';
+import { formatDictatedReference, prepareScriptureQuestion } from './lib/prepareScriptureQuestion';
 import { useQuestionSpeech } from './lib/useQuestionSpeech';
 import MicrophoneSetup from './components/MicrophoneSetup';
 
@@ -37,8 +37,11 @@ export default function WhyPage() {
       setNeedsAccount(false);
     }
   }, [sessionToken]);
+  const [catalog, setCatalog] = useState<ScriptureCatalog>();
   const speech = useQuestionSpeech((text) => {
     setQuestion((previous) => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + text);
+  }, () => {
+    setQuestion(previous => formatDictatedReference(previous, catalog?.reference_chapters));
   });
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -55,7 +58,6 @@ export default function WhyPage() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const selectionButton = useRef<HTMLButtonElement>(null);
-  const [catalog, setCatalog] = useState<{ default: string; options: ScriptureOption[] }>();
   const options = catalog?.options ?? [];
   const [selection, setSelection] = useState<string>();
   const [draft, setDraft] = useState<string>();
@@ -130,11 +132,6 @@ export default function WhyPage() {
       let accepted = retry;
       if (!accepted) {
         const prepared = prepareScriptureQuestion(text);
-        if (prepared.needsChapterAndVerse) {
-          publish({ status: 'failed', failed: ['scripture'], announcement:
-            'Enter the chapter and verse with a colon, for example John 3:16.' });
-          return;
-        }
         const decision: DecisionResponse = await runReflection({
           question: prepared.lookup, sessionToken: session?.token, scripture_option: parent ? undefined : selection,
           parent_execution: parent, want_commentary: true, signal,
@@ -358,14 +355,7 @@ export default function WhyPage() {
             </button>
           )}
           <div id="question-speech-status" role="status" aria-live="polite">
-            {speech.needsSetup ? (
-              <>
-                <h3 className="font-medium">{speech.issue === 'network' ? 'Voice input could not connect' : 'Microphone is unavailable'}</h3>
-                <p>{speech.issue === 'network'
-                  ? speech.status
-                  : 'BTA cannot access your microphone right now. Select Microphone Setup for help, or type your question instead.'}</p>
-              </>
-            ) : speech.status}
+            {speech.status}
           </div>
           {speech.needsSetup && (
             <div className="flex flex-wrap items-center gap-2">

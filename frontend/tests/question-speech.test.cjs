@@ -33,7 +33,7 @@ function fixture(options = {}) {
     setTimeout(fn, ms) { const id = ++timerId; timers.set(id, { fn, ms }); return id; },
     clearTimeout(id) { timers.delete(id); },
   });
-  function render() { index = 0; return exports.useQuestionSpeech(text => transcripts.push(text)); }
+  function render() { index = 0; return exports.useQuestionSpeech(text => { transcripts.push(text); options.onAppend?.(text); }, options.onComplete); }
   render();
   for (const effect of effects.splice(0)) { const cleanup = effect(); if (cleanup) cleanups.push(cleanup); }
   return { render, instances, transcripts, timers, unmount() { for (const cleanup of cleanups) cleanup(); } };
@@ -139,3 +139,22 @@ for (const options of [{ secure: false }, { unsupported: true }, { startThrows: 
     f.render().dismissError(); assert.equal(f.render().needsSetup, false);
   });
 }
+
+test('completion follows the final segment and is skipped when an attempt has no transcript', () => {
+  const events = [];
+  const f = fixture({ onAppend: text => events.push(text), onComplete: () => events.push('complete') });
+  f.render().toggle();
+  const first = f.instances[0];
+  first.onstart();
+  const results = [{ isFinal: true, 0: { transcript: 'john316' } }];
+  first.onresult({ resultIndex: 0, results });
+  results.push({ isFinal: true, 0: { transcript: 'through 18' } });
+  first.onresult({ resultIndex: 1, results });
+  assert.deepEqual(events, ['john316', 'through 18']);
+  first.onend();
+  assert.deepEqual(events, ['john316', 'through 18', 'complete']);
+  f.render().toggle();
+  f.instances[1].onstart();
+  f.instances[1].onend();
+  assert.equal(events.length, 3);
+});

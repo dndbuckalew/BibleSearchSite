@@ -1,6 +1,9 @@
+import re
+
 from fastapi import APIRouter, HTTPException, Response
 from backend.services.scripture_selection import bind, catalog, resolve, verify
 
+from backend.core.bible_chapter_metadata import BIBLE_CHAPTER_VERSE_COUNT
 from backend.models.query_decision import QueryDecision
 from backend.models.query_models import QueryRequest
 from backend.services.crisis_detector import detect_crisis  # Tier 0 import
@@ -9,6 +12,55 @@ router = APIRouter()
 
 # Maximum number of clarification redirects allowed
 MAX_REDIRECTS = 3
+
+_COMPACT_REFERENCE = re.compile(
+    r"(?P<book>(?:[1-3]\s*)?[^\W\d_]+(?:\s+[^\W\d_]+)*)"
+    r"(?P<gap>\s*,?\s*)(?P<digits>[0-9]{3,})"
+    r"(?:\s+through\s+(?P<end>[0-9]{1,3}))?[.!?,;]*",
+    re.IGNORECASE,
+)
+_CANONICAL_BOOKS = {book.casefold(): book for book in BIBLE_CHAPTER_VERSE_COUNT}
+_CLARIFY_REFERENCE = "Enter the chapter and verse with a colon, for example John 3:16."
+
+
+def normalize_compact_reference(question: str) -> str | None:
+    """Return a unique compact reference, the original question, or None to clarify."""
+    match = _COMPACT_REFERENCE.fullmatch(question)
+    if not match:
+        return question
+
+    digits = match["digits"].lstrip("0")
+    end = int(match["end"]) if match["end"] is not None else None
+    if end is None and (len(digits) < 3 or (len(digits) == 3 and int(digits) <= 150)):
+        return question
+
+    book_text = " ".join(match["book"].split())
+    book = _CANONICAL_BOOKS.get(book_text.casefold())
+    if book is None:
+        # Preserve the old clarification for spaced, single-word book candidates.
+        if end is None and match["gap"].isspace() and re.fullmatch(r"(?:[1-3]\s*)?[^\W\d_]+", book_text):
+            return None
+        return question
+
+    chapter_lengths = BIBLE_CHAPTER_VERSE_COUNT[book]
+    candidates = []
+    for chapter, verse_count in chapter_lengths.items():
+        prefix = str(chapter)
+        verse_text = digits.removeprefix(prefix)
+        if verse_text == digits or not 1 <= len(verse_text) <= 3 or verse_text.startswith("0"):
+            continue
+        verse = int(verse_text)
+        last_verse = verse if end is None else end
+        if 1 <= verse <= last_verse <= verse_count:
+            candidates.append((chapter, verse))
+
+    if len(candidates) != 1:
+        return None
+    chapter, verse = candidates[0]
+    suffix = "" if end is None else f"-{end}"
+    return f"{book} {chapter}:{verse}{suffix}"
+
+
 
 def infer_intent(question: str) -> str:
     q = question.lower().strip()
@@ -59,7 +111,7 @@ def options_query():
 # ------------------------------------------------------------
 @router.get("/api/scripture/options")
 def scripture_options():
-    return catalog()
+    return {**catalog(), "reference_chapters": BIBLE_CHAPTER_VERSE_COUNT}
 
 
 @router.post("/api/query", response_model=QueryDecision)
@@ -88,6 +140,19 @@ def handle_query(req: QueryRequest):
             crisis_confidence=crisis_confidence,
         )
 
+    lookup = normalize_compact_reference(question)
+    if lookup is None:
+        return QueryDecision(
+            decision="REDIRECT",
+            message=_CLARIFY_REFERENCE,
+            why_anchor=why_anchor,
+            redirect_count=1,
+            crisis_detected=crisis_detected,
+            crisis_type=crisis_type,
+            crisis_confidence=crisis_confidence,
+        )
+
+
     intent = infer_intent(question)
 
     if intent in ("DISPLAY", "REFLECT"):
@@ -101,7 +166,7 @@ def handle_query(req: QueryRequest):
         return QueryDecision(
             decision="PROCEED",
             execution_payload=bind({
-                "question": req.question,
+                "question": req.question if lookup == question else lookup,
                 "translation": selection["edition_id"],
                 "persona": req.persona,
                 "want_commentary": req.want_commentary,
