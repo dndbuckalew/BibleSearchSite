@@ -53,19 +53,38 @@ const dictatedCompactReference = /^((?:[1-3]\s*)?\p{L}+(?:\s+\p{L}+)*)\s*,?\s*([
 
 const dictatedDashRange = /^((?:[1-3]\s*)?\p{L}+(?:\s+\p{L}+)*)\s+([1-9][0-9]{0,2})\s*[-–]\s*([1-9][0-9]{0,2})\s*[-–]\s*([1-9][0-9]{0,2})[.!?,;]*$/iu;
 
+const dictatedMergedRange = /^((?:[1-3]\s*)?\p{L}+(?:\s+\p{L}+)*)\s+([1-9][0-9]{0,2}):([1-9][0-9]{3,5})[.!?,;]*$/iu;
+
 export function formatDictatedReference(question: string, books?: ReferenceChapters): string {
   const spoken = prepareScriptureQuestion(question).lookup;
-  if (spoken !== question) return spoken;
+  if (!books) return spoken;
 
-  if (!books) return question;
-  const text = question.trim();
+  const text = spoken.trim();
+  const mergedRange = dictatedMergedRange.exec(text);
+  if (!mergedRange && spoken !== question) return spoken;
+
   const range = dictatedDashRange.exec(text);
-  const match = range ?? dictatedCompactReference.exec(text);
-  if (!match) return question;
+  const match = mergedRange ?? range ?? dictatedCompactReference.exec(text);
+  if (!match) return spoken;
 
   const bookText = match[1].replace(/\s+/g, ' ').toLowerCase();
   const book = Object.keys(books).find(name => name.toLowerCase() === bookText);
-  if (!book) return question;
+  if (!book) return spoken;
+
+  if (mergedRange) {
+    const [, , chapter, digits] = mergedRange;
+    const verseCount = books[book][chapter];
+    const ranges: string[] = [];
+    for (let boundary = 1; boundary <= 3 && boundary < digits.length; boundary++) {
+      const first = digits.slice(0, boundary);
+      const last = digits.slice(boundary);
+      if (last.startsWith('0') || last.length > 3) continue;
+      if (Number(first) < Number(last) && Number(last) <= verseCount) {
+        ranges.push(book + ' ' + chapter + ':' + first + '-' + last);
+      }
+    }
+    return ranges.length === 1 ? ranges[0] : spoken;
+  }
 
   if (range) {
     const [, , chapter, first, last] = range;
