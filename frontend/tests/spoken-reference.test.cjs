@@ -26,7 +26,8 @@ test('dictation displays only a unique, validated compact reference', () => {
   assert.equal(formatDictatedReference('John Chapter 3 verse 16', books), 'John 3:16');
   assert.equal(formatDictatedReference('John, 316', books), 'John 3:16');
   assert.equal(formatDictatedReference('john316 through 18', books), 'John 3:16-18');
-  for (const input of ['John 216', 'john316 through 15', 'Psalm 150', '316', 'What does God say about love?', 'What does John chapter 3 mean?']) {
+  assert.equal(formatDictatedReference('John 3-16-18', books), 'John 3:16-18');
+  for (const input of ['John 216', 'John 3-18-16', 'John 3-16-99', 'Jon 3-16-18', 'john316 through 15', 'Psalm 150', '316', 'What does God say about love?', 'What does John chapter 3 mean?']) {
     assert.equal(formatDictatedReference(input, books), input);
   }
   assert.equal(formatDictatedReference('John, 316'), 'John, 316');

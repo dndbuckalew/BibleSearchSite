@@ -46,21 +46,33 @@ export type ReferenceChapters = Record<string, Record<string, number>>;
 
 const dictatedCompactReference = /^((?:[1-3]\s*)?\p{L}+(?:\s+\p{L}+)*)\s*,?\s*([0-9]{3,})(?:\s+through\s+([0-9]{1,3}))?[.!?,;]*$/iu;
 
+const dictatedDashRange = /^((?:[1-3]\s*)?\p{L}+(?:\s+\p{L}+)*)\s+([1-9][0-9]{0,2})\s*[-–]\s*([1-9][0-9]{0,2})\s*[-–]\s*([1-9][0-9]{0,2})[.!?,;]*$/iu;
+
 export function formatDictatedReference(question: string, books?: ReferenceChapters): string {
   const spoken = prepareScriptureQuestion(question).lookup;
   if (spoken !== question) return spoken;
 
-  const match = dictatedCompactReference.exec(question.trim());
-  if (!match || !books) return question;
+  if (!books) return question;
+  const text = question.trim();
+  const range = dictatedDashRange.exec(text);
+  const match = range ?? dictatedCompactReference.exec(text);
+  if (!match) return question;
 
-  const [, spokenBook, spokenDigits, spokenEnd] = match;
+  const bookText = match[1].replace(/\s+/g, ' ').toLowerCase();
+  const book = Object.keys(books).find(name => name.toLowerCase() === bookText);
+  if (!book) return question;
+
+  if (range) {
+    const [, , chapter, first, last] = range;
+    return Number(first) <= Number(last) && Number(last) <= books[book][chapter]
+      ? book + ' ' + chapter + ':' + first + '-' + last
+      : question;
+  }
+
+  const [, , spokenDigits, spokenEnd] = match;
   const digits = spokenDigits.replace(/^0+/, '');
   const end = spokenEnd === undefined ? undefined : Number(spokenEnd);
   if (end === undefined && Number(digits) <= 150) return question;
-
-  const bookText = spokenBook.replace(/\s+/g, ' ').toLowerCase();
-  const book = Object.keys(books).find(name => name.toLowerCase() === bookText);
-  if (!book) return question;
 
   const valid: string[] = [];
   for (let boundary = 1; boundary <= 3 && boundary < digits.length; boundary++) {
