@@ -134,7 +134,7 @@ export default function WhyPage() {
         const prepared = prepareScriptureQuestion(text);
         const decision: DecisionResponse = await runReflection({
           question: prepared.lookup, sessionToken: session?.token, scripture_option: parent ? undefined : selection,
-          parent_execution: parent, want_commentary: true, signal,
+          parent_execution: parent, want_commentary: process.env.NEXT_PUBLIC_BTA_PUBLIC_WEB_ACCOUNTS !== "1", signal,
         });
         if (!current()) return;
         if (decision.decision !== 'PROCEED' || !decision.execution_payload) {
@@ -159,7 +159,11 @@ export default function WhyPage() {
             announcement: event.success ? label + ' is ready.' : label + ' couldn’t be fully prepared.',
           });
         } else if (event.event === 'failure') {
-          const notice = event.code === 'missing_passage'
+          const notice = event.code === 'notes_unavailable'
+            ? 'You can keep reading this passage. Study notes are unavailable for now. Return to your original results or explore another verse.'
+            : event.code === 'clarify'
+            ? 'Could you share one topic or a Scripture reference you would like to explore?'
+            : event.code === 'missing_passage'
             ? 'This passage was not found in the selected Scripture edition. Edit your question to try another reference.'
             : event.code === 'source_unavailable' || event.code === 'edition_unverified'
               ? accepted.resolved_scripture.source_label + ' is temporarily unavailable. Try again.'
@@ -169,7 +173,7 @@ export default function WhyPage() {
           break;
         } else if (event.event === 'complete') {
           const complete = event.success && sectionNames.every(section => view.ready.includes(section));
-          publish({ status: complete ? 'complete' : 'partial', escalation: event.escalation,
+          publish({ status: complete ? 'complete' : 'partial', escalation: event.escalation, studyId: event.studyId,
             accountId: session?.accountId,
             announcement: event.escalation ? 'Support information is available.'
               : complete ? 'Response complete. Scripture references are ready to explore.'

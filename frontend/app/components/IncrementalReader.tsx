@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import StudyPanel from "./StudyPanel";
 import Link from "next/link";
 import { accountsEnabled, type BtaSession } from "./AccountSession";
 import { accountApiUrl } from "../lib/accountApi";
@@ -37,6 +38,7 @@ export type ActiveResult = {
   escalation?: string;
   announcement: string;
   accountId?: string;
+  studyId?: string;
 };
 
 export default function IncrementalReader({
@@ -87,6 +89,51 @@ export default function IncrementalReader({
   const [access, setAccess] = useState<{
     token: string; resultId: number; reason?: string; preference?: DownloadPreference;
   }>();
+  const [studyOpen,setStudyOpen]=useState("");
+  const [studyLabel,setStudyLabel]=useState("");
+  const studyTrigger = useRef<HTMLButtonElement>(null);
+  const contextDetails = useId();
+  const studyPanelId = useId();
+  const canStudy = !!(eligibleToken && result.studyId && process.env.NEXT_PUBLIC_BTA_PUBLIC_WEB_ACCOUNTS === "1");
+  // Anchor only a visible, authorized panel for this reading, never a new result.
+  const contextAnchor = useRef<{
+    toggle: HTMLButtonElement;
+    trigger: HTMLButtonElement;
+    top: number | null;
+  } | null>(null);
+  function toggleStudyContext(toggle: HTMLButtonElement) {
+    const trigger = studyTrigger.current;
+    if (trigger) {
+      const rect = trigger.getBoundingClientRect();
+      const visible = rect.top >= 0 && rect.bottom <= window.innerHeight;
+      contextAnchor.current = {
+        toggle, trigger,
+        top: visible && trigger.getAttribute("aria-expanded") === "true" ? rect.top : null
+      };
+    }
+    setSectionOpen("context", !openSections.context);
+  }
+  useLayoutEffect(() => {
+    const anchor = contextAnchor.current;
+    contextAnchor.current = null;
+    if (!anchor || anchor.trigger !== studyTrigger.current || !anchor.toggle.isConnected) return;
+    if (anchor.top !== null && anchor.trigger.getAttribute("aria-expanded") === "true") {
+      const shift = anchor.trigger.getBoundingClientRect().top - anchor.top;
+      if (Math.abs(shift) >= 1) window.scrollBy({top:shift, behavior:"instant"});
+      return;
+    }
+    const rect = anchor.toggle.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight)
+      anchor.toggle.scrollIntoView({block:"nearest"});
+  }, [openSections.context, result.id, result.studyId]);
+
+  function jumpToStudy() {
+    const button = studyTrigger.current;
+    if (!button) return;
+    if (button.getAttribute("aria-expanded") === "false") button.click();
+    button.focus({preventScroll:true});
+    button.scrollIntoView({block:"start", behavior:"instant"});
+  }
   const [saveMessage, setSaveMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const saveInProgress = useRef(false);
@@ -161,7 +208,7 @@ export default function IncrementalReader({
         {status === "pending" && <button className="bta-button" onClick={onStop}>Stop waiting</button>}
         <button className="bta-button" onClick={() => stopAnd(onEdit)}>Back to Home</button>
       </div>
-      {accountsEnabled && (
+      {accountsEnabled && (!studyOpen || studyOpen!==result.studyId || !eligibleToken) && (
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 rounded bg-white px-2 py-1">
           <button type="button" className="bta-button" disabled={!!saveReason || !preference || saving}
             onClick={() => void downloadResult()} aria-describedby="save-results-help">
@@ -190,6 +237,8 @@ export default function IncrementalReader({
         const arrived = ready.includes(name) || failed.includes(name);
         const text = texts[name];
         const preview = name === "scripture" ? "" : sectionPreview(text);
+        // Keep commentary mounted independently of the Context disclosure.
+        const contextWithStudy = name === "context" && canStudy && preview !== text;
         return <section key={name} aria-label={title(name)} className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xl font-medium">{sectionTitle}</h3>
@@ -201,7 +250,25 @@ export default function IncrementalReader({
               ref={element => { if (element) referenceButtons.current.set(index, element); else referenceButtons.current.delete(index); }}
               onClick={() => stopAnd(() => onExplore(verse.reference, index))}>{verse.reference}</button>
               : <strong>{verse.reference}</strong>}{" — "}{verse.text}
-          </p>) : text && (preview === text
+          </p>) : contextWithStudy ? (
+            <div className="space-y-2">
+              <p hidden={!!openSections.context} className="whitespace-pre-wrap break-words" dir="auto">{preview}</p>
+              <div className="sticky top-0 z-[5] flex flex-wrap items-center gap-x-4 gap-y-1 bg-white py-2">
+                <button type="button" aria-expanded={!!openSections.context} aria-controls={contextDetails}
+                  className="text-base font-semibold text-blue-700 underline hover:text-blue-900"
+                  onClick={event=>toggleStudyContext(event.currentTarget)}>
+                  {openSections.context ? "Show Less" : "More"}
+                </button>
+                {openSections.context && <button type="button" className="font-semibold text-blue-700 underline"
+                  aria-controls={studyPanelId} onClick={jumpToStudy}>
+                  {studyOpen===result.studyId ? "Return to "+(studyLabel || "commentary") : "Explore commentary"}
+                </button>}
+              </div>
+              <div id={contextDetails} hidden={!openSections.context}>
+                <p className="whitespace-pre-wrap break-words" dir="auto">{text}</p>
+              </div>
+            </div>
+          ) : text && (preview === text
             ? <p className="whitespace-pre-wrap break-words" dir="auto">{text}</p>
             : <ExpandableSection
                 open={openSections[name] ?? false}
@@ -213,6 +280,9 @@ export default function IncrementalReader({
             <p key={index}>{issue.reference}: {issue.code === "missing_passage" ? "Passage not found." : "Scripture could not be verified."}</p>)}
           {failed.includes(name) ? <p>{title(name)} couldn’t be prepared.</p>
             : !arrived && <p>{status === "pending" ? "Preparing " + title(name) + "…" : "This section was not completed."}</p>}
+          {name === "context" && eligibleToken && result.studyId && process.env.NEXT_PUBLIC_BTA_PUBLIC_WEB_ACCOUNTS === "1" &&
+            <StudyPanel key={result.studyId} panelId={studyPanelId} trigger={studyTrigger} onLabel={setStudyLabel} render={result.studyId} token={eligibleToken} preference={preference} saveReason={saveReason} onPanel={setStudyOpen}
+              refs={verses.map(v=>v.reference)} explore={i=>stopAnd(()=>onExplore(verses[i].reference,i))} />}
         </section>;
       })}
     </section>

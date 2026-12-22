@@ -8,6 +8,12 @@ primary_region = 'iad'
 
 [build]
 
+[env]
+  BTA_STUDY_ENABLED = "1"
+  BTA_STUDY_POLICY = "/data/accounts/content-rc11-877ff76/reader-policy.json"
+  BTA_READER_SQLITE = "/data/accounts/content-rc11-877ff76/eligible.sqlite"
+  BTA_ELIGIBLE_READER_SHA256 = "44fcd95f9a7b4e036adb57ae012f0a973afd6e11e3a0706097a63604b867d6d5"
+
 [http_service]
   internal_port = 8080
   force_https = true
