@@ -92,9 +92,26 @@ export type StreamData = {
   summary?: string; context?: string; context_exploration?: string; reflection?: string;
   intent_reaffirmation?: string;
 };
+export async function* studyEvents(render:string,work:string|undefined,token:string,signal:AbortSignal) {
+  const response=await fetch(readerUrl("/api/study"),{
+    method:"POST",signal,cache:"no-store",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+    body:JSON.stringify({render,work})
+  });
+  if(!response.ok||!response.body)throw Error();
+  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest="";
+  try {
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      const parts=(rest+value).split("\n");rest=parts.pop()!;
+      for(const part of parts)if(part.trim())yield JSON.parse(part) as {status:string;works?:string[];index?:number;source?:string;text?:string;url?:string;version?:string;canSave?:boolean;credit?:string};
+    }
+  } finally {await reader.cancel().catch(()=>{});}
+}
 export type StreamEvent =
   | { event: "section"; section: SectionName; data: StreamData; success: boolean }
-  | { event: "complete"; success: boolean; escalation?: string }
+  | { event: "complete"; studyId?: string; success: boolean; escalation?: string }
   | { event: "failure"; section: SectionName; code: string };
 
 export type ScriptureCatalog = {

@@ -1,0 +1,14 @@
+.topic {color:#183642;line-height:1.65;overflow-wrap:anywhere}
+.topic summary {font-weight:600;cursor:pointer;padding:.6rem 0}
+.topic button {color:#195f56;text-decoration:underline;text-underline-offset:4px;padding:.6rem 0;min-height:44px;cursor:pointer}
+.topic :focus-visible {outline:3px solid #267568;outline-offset:3px}
+.topic article {background:#f6f7f3;border-radius:12px;margin-block:.7rem;padding:clamp(.85rem,3vw,2rem)}
+.topic h4,.topic h5,.topic caption {font-family:Georgia,serif;line-height:1.25;font-weight:600;text-align:left}
+.topic h4 {font-size:clamp(1.45rem,4vw,2rem);scroll-margin:6rem}
+.topic h5,.topic caption {font-size:1.28rem;padding:.8rem 0 .45rem;margin-top:1.25rem;border-top:2px solid #427164}
+.topic aside {padding:.9rem;background:#fff3d5;border-left:4px solid #a76820;margin-top:1rem}
+.topic table {width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:1rem;font-size:.94em}
+.topic th,.topic td {padding:.55rem;text-align:left;vertical-align:top;border-bottom:1px solid #c9d7cd}
+.topic tr>:first-child {width:36%}
+.topic tbody tr:nth-child(odd) {background:white}
+@media(max-width:420px){.topic th,.topic td{padding:.4rem}.topic article{margin-inline:-.45rem}}

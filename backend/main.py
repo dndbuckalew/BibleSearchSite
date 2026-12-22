@@ -85,14 +85,16 @@ if os.getenv("BTA_REQUIRE_READER_SESSION", default_reader_gate) == "1":
     reader_dependencies = [Depends(dependency)]
 
 # WHY page — intent, guardrails, redirect logic
-for route in query_router.routes:
-    dependencies = reader_dependencies if "POST" in route.methods else []
-    single_route = APIRouter()
-    single_route.routes.append(route)
-    app.include_router(single_route, tags=["Query"], dependencies=dependencies)
+from backend.study_mount import mount as mount_study
+if not mount_study(app):
+    for route in query_router.routes:
+        dependencies = reader_dependencies if "POST" in route.methods else []
+        single_route = APIRouter()
+        single_route.routes.append(route)
+        app.include_router(single_route, tags=["Query"], dependencies=dependencies)
 
-# WHAT page — deterministic execution only
-app.include_router(results_router, tags=["Results"], dependencies=reader_dependencies)
+    # WHAT page — deterministic execution only
+    app.include_router(results_router, tags=["Results"], dependencies=reader_dependencies)
 
 # Persona selection
 app.include_router(

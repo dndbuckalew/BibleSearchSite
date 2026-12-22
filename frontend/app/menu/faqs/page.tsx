@@ -1,3 +1,5 @@
+import StudyGuide from "../../components/StudyGuide";
+import { reading, preview } from "./guides";
 import Link from "next/link";
 import WorkspaceHome from "../../components/WorkspaceHome";
 
@@ -68,6 +70,11 @@ export default function FaqPage() {
     <div className="mx-auto max-w-2xl space-y-5">
       <WorkspaceHome />
       <h2 className="text-3xl font-bold">FAQs</h2>
+      <details className="rounded bg-white p-4">
+        <summary className="cursor-pointer text-lg font-semibold">Reading and saving Scripture</summary>
+        {[...reading, ...(process.env.NEXT_PUBLIC_BTA_STAGE_STUDY === "1" ? preview : [])].map(guide =>
+          <StudyGuide key={guide.question} guide={guide} />)}
+      </details>
       {faqSections.map(({ title, questions }) => (
         <details key={title} className="rounded bg-white p-4">
           <summary className="cursor-pointer text-lg font-semibold">{title}</summary>

@@ -8,6 +8,7 @@ function accountRewrites(): NextConfig {
   const paths = [
     "/accounts/:path*",
     "/api/query",
+    "/api/study",
     "/api/results",
     "/api/results/stream",
     "/api/scripture/options",

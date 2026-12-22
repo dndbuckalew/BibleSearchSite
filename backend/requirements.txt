@@ -7,3 +7,5 @@ python-dotenv
 psycopg[binary]
 fastapi-users[sqlalchemy]==15.0.5
 aiosqlite==0.22.1
+
+httpx>=0.27,<1
